@@ -1,6 +1,25 @@
 #ifndef ONNX_INFERENCE_HPP_
 #define ONNX_INFERENCE_HPP_
 
+// ============================================================
+//  inference.h  — Pattern-B 対応版
+//
+//  変更点 (Pattern-A → Pattern-B):
+//    [削除] detectMotionByFrameDiff() メソッド
+//    [削除] WATCH mode フレーム差分関連メンバ変数:
+//             motion_diff_thresh_
+//             motion_ratio_thresh_
+//             motion_min_frames_
+//             prev_watch_gray_
+//             motion_streak_
+//    [維持] wakeup_requested_ による外部トリガー受信ロジック
+//           → Pattern-B では wakeup は watch_node から来る
+//
+//  Pattern-A から変更なし:
+//    - servo / PD controller / YOLO / camera 関連すべて
+//    - DETECT+TRACK モードの全処理
+// ============================================================
+
 // --- Standard library ---
 #include <atomic>
 #include <condition_variable>
@@ -83,12 +102,16 @@ private:
   int active_height_ = 1080;
   double active_fps_ = 30.0;
 
-  // WATCH motion detection
-  int motion_diff_thresh_     = 25;
-  double motion_ratio_thresh_ = 0.01;
-  int motion_min_frames_      = 2;
-  cv::Mat prev_watch_gray_;
-  int motion_streak_          = 0;
+  // ---------------------------------------------------------------
+  //  [削除] Pattern-A の frame diff メンバ
+  //    int motion_diff_thresh_     = 25;
+  //    double motion_ratio_thresh_ = 0.01;
+  //    int motion_min_frames_      = 2;
+  //    cv::Mat prev_watch_gray_;
+  //    int motion_streak_          = 0;
+  //  Pattern-B では watch_node / PIR が wakeup を担う。
+  //  WATCH mode ではカメラ読み捨てのみ行い、wakeup_requested_ を polling する。
+  // ---------------------------------------------------------------
 
   // COOLDOWN
   int no_det_frames_ = 0;
@@ -109,7 +132,7 @@ private:
 
   // ===== Control params =====
   int    lost_max_frames_ = 15;
-  bool   save_frames_     = false;   // PNG保存フラグ
+  bool   save_frames_     = false;
   vision::thirds::ThirdsTarget thirds_target_ = vision::thirds::ThirdsTarget::CENTER;
   bool   preproc_enable_{false};
   double target_x = -1.0;
@@ -130,7 +153,10 @@ private:
 
   // helpers
   bool applyCameraSettings(int width, int height, double fps);
-  bool detectMotionByFrameDiff(const cv::Mat& frame_bgr);
+
+  // [削除] bool detectMotionByFrameDiff(const cv::Mat& frame_bgr);
+  //   Pattern-B では不要。wakeup_requested_ のみで遷移を判断。
+
   void enterWatchMode();
   void enterDetectTrackMode();
   void publishWakeup(bool on);
