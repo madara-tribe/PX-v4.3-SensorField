@@ -39,7 +39,6 @@ OnnxInferenceNode::OnnxInferenceNode()
   lost_max_frames_     = declare_parameter<int>("lost_max_frames", 15);
 
   save_frames_         = declare_parameter<bool>("save_frames", false);
-  // ★ 削除: record_video_ パラメータ宣言
 
   thirds_target_       = vision::thirds::parseThirdsTarget(
                            declare_parameter<std::string>("thirds_target", "center"));
@@ -81,35 +80,62 @@ OnnxInferenceNode::OnnxInferenceNode()
   {
     auto qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
     wakeup_pub_ = create_publisher<std_msgs::msg::Bool>("px_wakeup", qos);
+
+    // -------------------------------------------------------
+    // [変更] wakeup_sub_
+    //   Before: ラムダで直接記述
+    //     [this](const std_msgs::msg::Bool::SharedPtr msg) {
+    //       if (msg->data) wakeup_requested_.store(true);
+    //     }
+    //   After: メンバ関数 onWakeupReceived() に分離
+    //          std::bind で this を束縛して渡す
+    // -------------------------------------------------------
     wakeup_sub_ = create_subscription<std_msgs::msg::Bool>(
       "px_wakeup", qos,
-      [this](const std_msgs::msg::Bool::SharedPtr msg){
-        if (msg->data) wakeup_requested_.store(true);
-      });
+      std::bind(&OnnxInferenceNode::onWakeupReceived, this,
+                std::placeholders::_1));
+
     publishWakeup(false);
   }
 
+  // -------------------------------------------------------
+  // [変更] px3_ack_sub_
+  //   Before: ラムダで直接記述
+  //     [this](std_msgs::msg::Bool::ConstSharedPtr m) {
+  //       if (!m->data) return;
+  //       { std::lock_guard<std::mutex> lk(ack_mtx_); ack_ready_ = true; }
+  //       ack_cv_.notify_one();
+  //     }
+  //   After: メンバ関数 onPx3AckReceived() に分離
+  //          std::bind で this を束縛して渡す
+  // -------------------------------------------------------
   ack_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
   rclcpp::SubscriptionOptions opts;
   opts.callback_group = ack_group_;
   px3_ack_sub_ = create_subscription<std_msgs::msg::Bool>(
       "px3_ack", rclcpp::QoS(10),
-      [this](std_msgs::msg::Bool::ConstSharedPtr m) {
-        if (!m->data) return;
-        { std::lock_guard<std::mutex> lk(ack_mtx_); ack_ready_ = true; }
-        ack_cv_.notify_one();
-      }, opts);
+      std::bind(&OnnxInferenceNode::onPx3AckReceived, this,
+                std::placeholders::_1),
+      opts);
 
+  // -------------------------------------------------------
+  // [変更] px3_ready_sub_
+  //   Before: ラムダで直接記述
+  //     [this](const std_msgs::msg::Bool::SharedPtr msg){
+  //       if (msg->data) {
+  //         px3_ready_ = true;
+  //         RCLCPP_INFO(get_logger(), "px2: received px3_ready=True");
+  //       }
+  //     }
+  //   After: メンバ関数 onPx3ReadyReceived() に分離
+  //          std::bind で this を束縛して渡す
+  // -------------------------------------------------------
   {
     auto ready_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
     px3_ready_sub_ = create_subscription<std_msgs::msg::Bool>(
       "px3_ready", ready_qos,
-      [this](const std_msgs::msg::Bool::SharedPtr msg){
-        if (msg->data) {
-          px3_ready_ = true;
-          RCLCPP_INFO(get_logger(), "px2: received px3_ready=True");
-        }
-      });
+      std::bind(&OnnxInferenceNode::onPx3ReadyReceived, this,
+                std::placeholders::_1));
   }
 
   // -------------------- camera --------------------
@@ -136,6 +162,107 @@ OnnxInferenceNode::OnnxInferenceNode()
 
   timer_ = create_wall_timer(50ms, std::bind(&OnnxInferenceNode::callbackInference, this));
 }
+
+// ============================================================
+//  [追加] onWakeupReceived()
+//
+//  役割:
+//    watch_node が PIR 検知後に publish する
+//    /px_wakeup=true を受け取り、wakeup_requested_ フラグを立てる
+//
+//  呼ばれるタイミング:
+//    watch_node.cpp の publish_wakeup(true) が実行されたとき
+//    (on_pir_state() 内で全条件通過後)
+//
+//  処理:
+//    msg->data が true のとき wakeup_requested_.store(true)
+//    false のときは何もしない
+//    (false = enterWatchMode からの通知。runPipelineLoop 側では
+//     exchange(false) で読み取るため、ここでは true のみ処理)
+//
+//  フラグの使われ方:
+//    runPipelineLoop() の WATCH mode ループ内で
+//    ext_wakeup = wakeup_requested_.exchange(false) として読み取られ
+//    px3_ready_==true と AND を取って enterDetectTrackMode() を呼ぶ
+//
+//  変更前との対応:
+//    ラムダ内の以下のコードがそのままここに移動
+//      if (msg->data) wakeup_requested_.store(true);
+// ============================================================
+void OnnxInferenceNode::onWakeupReceived(const std_msgs::msg::Bool::SharedPtr msg)
+{
+  if (msg->data) wakeup_requested_.store(true);
+}
+
+// ============================================================
+//  [追加] onPx3AckReceived()
+//
+//  役割:
+//    px3 が servo_write を完了したあとに publish する
+//    /px3_ack=true を受け取り、publishState() の
+//    wait_for_ack_ms() ブロックを解除する
+//
+//  呼ばれるタイミング:
+//    px3_servo_node.cpp の on_angle() が
+//    ack_pub_->publish(Bool{true}) を実行したとき
+//
+//  処理:
+//    1. msg->data が false なら無視（念のため）
+//    2. ack_mtx_ をロックして ack_ready_ = true
+//    3. ack_cv_.notify_one() で wait_for_ack_ms() を解除
+//
+//  変更前との対応:
+//    ラムダ内の以下のコードがそのままここに移動
+//      if (!m->data) return;
+//      { std::lock_guard<std::mutex> lk(ack_mtx_); ack_ready_ = true; }
+//      ack_cv_.notify_one();
+// ============================================================
+void OnnxInferenceNode::onPx3AckReceived(std_msgs::msg::Bool::ConstSharedPtr msg)
+{
+  if (!msg->data) return;
+  {
+    std::lock_guard<std::mutex> lk(ack_mtx_);
+    ack_ready_ = true;
+  }
+  ack_cv_.notify_one();
+}
+
+// ============================================================
+//  [追加] onPx3ReadyReceived()
+//
+//  役割:
+//    px3 の初期化完了通知 /px3_ready=true を受け取り
+//    px3_ready_ フラグを true にする
+//    このフラグが true になるまで runPipelineLoop() は
+//    DETECT mode に遷移しない
+//
+//  呼ばれるタイミング:
+//    px3_servo_node.cpp の constructor で
+//    ready_pub_->publish(Bool{true}) が実行されたとき
+//    (transient_local のため px2 の起動タイミングに関わらず届く)
+//
+//  処理:
+//    1. msg->data が true のとき px3_ready_ = true
+//    2. ログを出力
+//
+//  変更前との対応:
+//    ラムダ内の以下のコードがそのままここに移動
+//      if (msg->data) {
+//        px3_ready_ = true;
+//        RCLCPP_INFO(get_logger(), "px2: received px3_ready=True");
+//      }
+// ============================================================
+void OnnxInferenceNode::onPx3ReadyReceived(const std_msgs::msg::Bool::SharedPtr msg)
+{
+  if (msg->data) {
+    px3_ready_ = true;
+    RCLCPP_INFO(get_logger(), "px2: received px3_ready=True");
+  }
+}
+
+// ============================================================
+//  以下は変更なし
+// ============================================================
 
 bool OnnxInferenceNode::applyCameraSettings(int width, int height, double fps)
 {
@@ -184,8 +311,6 @@ void OnnxInferenceNode::enterWatchMode()
   no_det_frames_ = 0;
   motion_streak_ = 0;
   prev_watch_gray_.release();
-
-  // ★ 削除: VideoWriter close / CSV close
 
   applyCameraSettings(watch_width_, watch_height_, watch_fps_);
   publishWakeup(false);

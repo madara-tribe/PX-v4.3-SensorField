@@ -109,7 +109,7 @@ private:
 
   // ===== Control params =====
   int    lost_max_frames_ = 15;
-  bool   save_frames_     = false;   // PNG保存フラグ
+  bool   save_frames_     = false;
   vision::thirds::ThirdsTarget thirds_target_ = vision::thirds::ThirdsTarget::CENTER;
   bool   preproc_enable_{false};
   double target_x = -1.0;
@@ -128,7 +128,28 @@ private:
   void callbackInference();
   void runPipelineLoop();
 
-  // helpers
+  // ===== Subscription callbacks =====
+  // [追加] wakeup_sub_ のコールバック関数
+  //   役割: watch_node から /px_wakeup=true を受信したとき
+  //         wakeup_requested_ フラグを true にする
+  //   呼ばれるタイミング: watch_node が PIR 検知後に publish したとき
+  //   フラグの使われ方: runPipelineLoop() の WATCH mode ループが
+  //                    exchange(false) で読み取り → DETECT mode 遷移
+  void onWakeupReceived(const std_msgs::msg::Bool::SharedPtr msg);
+
+  // [追加] px3_ack_sub_ のコールバック関数
+  //   役割: px3 から /px3_ack=true を受信したとき
+  //         ack_ready_=true にして ack_cv_ を notify する
+  //   呼ばれるタイミング: px3 が servo_write 完了後に publish したとき
+  void onPx3AckReceived(std_msgs::msg::Bool::ConstSharedPtr msg);
+
+  // [追加] px3_ready_sub_ のコールバック関数
+  //   役割: px3 から /px3_ready=true を受信したとき
+  //         px3_ready_ フラグを true にする
+  //   呼ばれるタイミング: px3 初期化完了後に publish されたとき
+  void onPx3ReadyReceived(const std_msgs::msg::Bool::SharedPtr msg);
+
+  // ===== helpers =====
   bool applyCameraSettings(int width, int height, double fps);
   bool detectMotionByFrameDiff(const cv::Mat& frame_bgr);
   void enterWatchMode();
