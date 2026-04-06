@@ -12,7 +12,7 @@
 //    /px_wakeup=false (from px2)        → wakeup_sent_ reset
 // ============================================================
 
-#include "watch_node.h"
+#include "px3/watch_node.h"
 
 using namespace std::chrono_literals;
 

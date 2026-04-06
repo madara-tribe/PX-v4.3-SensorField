@@ -188,9 +188,9 @@ void OnnxInferenceNode::enterWatchMode()
 {
   mode_          = Mode::WATCH;
   no_det_frames_ = 0;
-
+  wakeup_requested_.store(false);  // ← 追加: ブロック前にクリア
   applyCameraSettings(watch_width_, watch_height_, watch_fps_);
-  publishWakeup(false);   // watch_node に通知 → wakeup_sent_ リセット
+  publishWakeup(false);
   RCLCPP_INFO(get_logger(), "px2: enter WATCH mode");
 }
 
