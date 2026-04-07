@@ -1,0 +1,7 @@
+# /etc/udev/rules.d/99-pir-camera.rules
+SUBSYSTEM=="video4linux", \
+  ATTRS{idVendor}=="32e4", \
+  ATTRS{idProduct}=="9230", \
+  ATTR{index}=="0", \
+  GROUP="video", MODE="0660", \
+  SYMLINK+="video/pir_camera"
