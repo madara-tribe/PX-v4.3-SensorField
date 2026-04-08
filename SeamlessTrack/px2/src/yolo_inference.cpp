@@ -1,167 +1,228 @@
+// ============================================================
+//  yolo_inference.cpp — YOLO11 single-class model support
+//
+//  Model output shape: [1, 5, 8400]
+//    - 5 = 4 (cx, cy, w, h) + 1 (class score for "person")
+//    - 8400 = detection anchors
+//
+//  Changes from previous version:
+//    - output_node_name: "output" → "output0"
+//    - postprocess(): rewritten for [1, 5, 8400] transposed format
+//    - classNames: reduced to single class "person"
+//    - Added NMS via cv::dnn::NMSBoxes
+// ============================================================
+
 #include "yolo_inference.h"
-#define ACCURACY 0.25
+
+#define CONF_THRESHOLD 0.25f
+#define NMS_THRESHOLD  0.45f
 #define WARNING false
 
-std::vector<std::string> classNames = {
-    "person", "bicycle", "car", "motorbike", "aeroplane", "bus", "train", "truck", "boat",
-    "traffic light", "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat",
-    "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe", "backpack",
-    "umbrella", "handbag", "tie", "suitcase", "frisbee", "skis", "snowboard", "sports ball",
-    "kite", "baseball bat", "baseball glove", "skateboard", "surfboard", "tennis racket",
-    "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple",
-    "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair",
-    "sofa", "potted plant", "bed", "dining table", "toilet", "tv monitor", "laptop", "mouse",
-    "remote", "keyboard", "cell phone", "microwave", "oven", "toaster", "sink", "refrigerator",
-    "book", "clock", "vase", "scissors", "teddy bear", "hair drier", "toothbrush"
-};
+// Single-class model (IR-trained for person detection)
+std::vector<std::string> classNames = { "person" };
+std::string TARGET = "person";
 
-std::string TARGET = "clock";
-
-YoloDetect::YoloDetect(const std::string& modelPath){
+YoloDetect::YoloDetect(const std::string& modelPath) {
     sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
     sessionOptions.SetIntraOpNumThreads(numthreads);
-    if (!WARNING){
-        sessionOptions.SetLogSeverityLevel(4);  // erase waring message
+    if (!WARNING) {
+        sessionOptions.SetLogSeverityLevel(4);
     }
     session = new Ort::Session(env, modelPath.c_str(), sessionOptions);
 }
 
-std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize, std::vector<Ort::Value>& outputTensors)
+// ============================================================
+//  postprocess — YOLO11 format [1, 5, 8400]
+//
+//  Memory layout (column-major per detection):
+//    rawOutput[0 * 8400 + i] = cx
+//    rawOutput[1 * 8400 + i] = cy
+//    rawOutput[2 * 8400 + i] = w
+//    rawOutput[3 * 8400 + i] = h
+//    rawOutput[4 * 8400 + i] = class_score (single class)
+// ============================================================
+std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize,
+                                            std::vector<Ort::Value>& outputTensors)
 {
     auto* rawOutput = outputTensors[0].GetTensorData<float>();
-    std::vector<int64_t> outputShape = outputTensors[0].GetTensorTypeAndShapeInfo().GetShape();
-    size_t count = outputTensors[0].GetTensorTypeAndShapeInfo().GetElementCount();
-    std::vector<float> output(rawOutput, rawOutput + count);
+    std::vector<int64_t> shape = outputTensors[0].GetTensorTypeAndShapeInfo().GetShape();
+    
+    // shape: [1, 5, 8400]
+    const int num_features   = static_cast<int>(shape[1]);  // 5
+    const int num_detections = static_cast<int>(shape[2]);  // 8400
+    const int num_classes    = num_features - 4;            // 1
 
-    std::vector<Result> resultVector;
+    std::vector<cv::Rect> boxes;
+    std::vector<float> confidences;
+    std::vector<int> class_ids;
 
-    for (int i = 0; i < outputShape[0]; i++) {
+    for (int i = 0; i < num_detections; i++) {
+        // bbox in model coordinates (640x640 padded)
+        float cx = rawOutput[0 * num_detections + i];
+        float cy = rawOutput[1 * num_detections + i];
+        float w  = rawOutput[2 * num_detections + i];
+        float h  = rawOutput[3 * num_detections + i];
 
-        float confidence        = output[i * outputShape[1] + 0];
-        float x1                = output[i * outputShape[1] + 1];
-        float y1                = output[i * outputShape[1] + 2];
-        float x2                = output[i * outputShape[1] + 3];
-        float y2                = output[i * outputShape[1] + 4];
-        int classPrediction     = output[i * outputShape[1] + 5];
-        float accuracy          = output[i * outputShape[1] + 6];
+        // For single-class model, class score is at index 4
+        // For multi-class, would iterate 4..(4+num_classes)
+        float max_score = 0.0f;
+        int   max_class = 0;
+        for (int c = 0; c < num_classes; c++) {
+            float score = rawOutput[(4 + c) * num_detections + i];
+            if (score > max_score) {
+                max_score = score;
+                max_class = c;
+            }
+        }
 
-        (void) confidence;
-        if (classNames.at(classPrediction) == TARGET) {
-        //if (true) {
-           //std::cout << "Target found!" << std::endl;
-        
-           // Coords should be scaled to the original image. The coords from the model are relative to the model's input height and width.
-           x1 = ((x1- pad_size_x)  / model_width_after_padding) * originalImageSize.width ;
-           x2 = ((x2- pad_size_x) / model_width_after_padding) * originalImageSize.width ;
-           y1 = ((y1 - pad_size_y) / model_height_after_padding) * originalImageSize.height ;
-           y2 = ((y2 - pad_size_y) / model_height_after_padding) * originalImageSize.height ;
-           cv::Rect clipped = clipBox(x1, y1, x2, y2, originalImageSize.width, originalImageSize.height);
-	  //     std::cout << "Class Name: " << classNames.at(classPrediction) << std::endl;
-          // std::cout << "Coords: Top Left (" << clipped.x << ", " << clipped.x + clipped.width << "), Bottom Right (" << clipped.y << ", " << clipped.y + clipped.height << ")" << std::endl;
-           //std::cout << "Accuracy: " << accuracy << std::endl;
+        if (max_score < CONF_THRESHOLD) continue;
 
-           Result result(clipped.x, clipped.x + clipped.width, clipped.y, clipped.y + clipped.height, classPrediction, accuracy);
+        // Convert center-based to corner-based (model coords)
+        float x1 = cx - w / 2.0f;
+        float y1 = cy - h / 2.0f;
+        float x2 = cx + w / 2.0f;
+        float y2 = cy + h / 2.0f;
 
-           resultVector.push_back( result );
+        // Scale from padded model coords to original image
+        x1 = ((x1 - pad_size_x) / model_width_after_padding)  * originalImageSize.width;
+        y1 = ((y1 - pad_size_y) / model_height_after_padding) * originalImageSize.height;
+        x2 = ((x2 - pad_size_x) / model_width_after_padding)  * originalImageSize.width;
+        y2 = ((y2 - pad_size_y) / model_height_after_padding) * originalImageSize.height;
 
-           std::cout << std::endl;
-	}
+        // Clip to image bounds
+        x1 = std::max(0.0f, std::min(x1, static_cast<float>(originalImageSize.width  - 1)));
+        y1 = std::max(0.0f, std::min(y1, static_cast<float>(originalImageSize.height - 1)));
+        x2 = std::max(0.0f, std::min(x2, static_cast<float>(originalImageSize.width  - 1)));
+        y2 = std::max(0.0f, std::min(y2, static_cast<float>(originalImageSize.height - 1)));
+
+        int bw = static_cast<int>(x2 - x1);
+        int bh = static_cast<int>(y2 - y1);
+        if (bw <= 0 || bh <= 0) continue;
+
+        boxes.emplace_back(static_cast<int>(x1), static_cast<int>(y1), bw, bh);
+        confidences.push_back(max_score);
+        class_ids.push_back(max_class);
     }
 
-    return resultVector;
+    // NMS
+    std::vector<int> indices;
+    cv::dnn::NMSBoxes(boxes, confidences, CONF_THRESHOLD, NMS_THRESHOLD, indices);
+
+    std::vector<Result> results;
+    for (int idx : indices) {
+        const cv::Rect& box = boxes[idx];
+        // Filter by TARGET class name
+        if (classNames.at(class_ids[idx]) == TARGET) {
+            results.emplace_back(
+                box.x,
+                box.x + box.width,
+                box.y,
+                box.y + box.height,
+                class_ids[idx],
+                confidences[idx]
+            );
+        }
+    }
+
+    return results;
 }
 
-
-cv::Mat YoloDetect::preprocess(cv::Mat& image, int model_input_width, int model_input_height){
-
-    // Channels order: BGR to RGB
+cv::Mat YoloDetect::preprocess(cv::Mat& image, int model_input_width, int model_input_height)
+{
+    // BGR to RGB
     cv::cvtColor(image, image, cv::COLOR_BGR2RGB);
 
-    // Calculate the scaling factor for resizing without distortion
+    // Calculate scale to fit in model input while preserving aspect ratio
     double scale;
-    if (image.cols / static_cast<double>(image.rows) > model_input_width / static_cast<double>(model_input_height)) {
+    if (image.cols / static_cast<double>(image.rows) >
+        model_input_width / static_cast<double>(model_input_height)) {
         scale = model_input_width / static_cast<double>(image.cols);
     } else {
         scale = model_input_height / static_cast<double>(image.rows);
     }
 
-    // Resize the image with keeping the aspect ratio
     cv::Mat resizedImage;
     cv::resize(image, resizedImage, cv::Size(), scale, scale);
 
-    model_height_after_padding = resizedImage.size[0];
-    model_width_after_padding = resizedImage.size[1];
-    // Create a blank canvas with the desired model input size
+    model_height_after_padding = resizedImage.rows;
+    model_width_after_padding  = resizedImage.cols;
+
+    // Pad to model input size (letterbox)
     cv::Mat paddedImage = cv::Mat::zeros(model_input_height, model_input_width, resizedImage.type());
 
-    // Calculate the position to paste the resized image
     int x_offset = (paddedImage.cols - resizedImage.cols) / 2;
     int y_offset = (paddedImage.rows - resizedImage.rows) / 2;
-    pad_size_y = y_offset;
     pad_size_x = x_offset;
+    pad_size_y = y_offset;
 
-    // Copy the resized image to the center of the canvas
     resizedImage.copyTo(paddedImage(cv::Rect(x_offset, y_offset, resizedImage.cols, resizedImage.rows)));
-    // Convert image to float32 and normalize
+
+    // Normalize to [0, 1]
     cv::Mat floatImage;
     paddedImage.convertTo(floatImage, CV_32F, 1.0 / 255.0);
 
-    // Create a 4-dimensional blob from the image
+    // NCHW blob
     cv::Mat blobImage = cv::dnn::blobFromImage(floatImage);
-
 
     return blobImage;
 }
 
-cv::Mat YoloDetect::drawBoundingBox(cv::Mat& image, std::vector<Result>& resultVector){
-    for( auto result : resultVector ) {
+cv::Mat YoloDetect::drawBoundingBox(cv::Mat& image, std::vector<Result>& resultVector)
+{
+    for (const auto& result : resultVector) {
+        if (result.accuracy > CONF_THRESHOLD) {
+            cv::rectangle(image,
+                          cv::Point(result.x1, result.y1),
+                          cv::Point(result.x2, result.y2),
+                          cv::Scalar(0, 255, 0), 2);
 
-        if( result.accuracy > ACCURACY ) { // Threshold, can be made function parameter
-
-            cv::rectangle(image, cv::Point(result.x1, result.y1), cv::Point(result.x2, result.y2), cv::Scalar(0, 255, 0), 2);
-
-            cv::putText(image, classNames.at( result.obj_id ),
-                        cv::Point(result.x1, result.y1 - 3), cv::FONT_ITALIC,
-                        0.8, cv::Scalar(255, 255, 255), 2);
+            cv::putText(image, classNames.at(result.obj_id),
+                        cv::Point(result.x1, result.y1 - 3),
+                        cv::FONT_ITALIC, 0.8, cv::Scalar(255, 255, 255), 2);
 
             cv::putText(image, std::to_string(result.accuracy),
-                        cv::Point(result.x1, result.y1+30), cv::FONT_ITALIC,
-                        0.8, cv::Scalar(255, 255, 0), 2);
+                        cv::Point(result.x1, result.y1 + 30),
+                        cv::FONT_ITALIC, 0.8, cv::Scalar(255, 255, 0), 2);
         }
     }
     return image;
-
 }
 
-cv::Rect YoloDetect::clipBox(float x1, float y1, float x2, float y2, int imageWidth, int imageHeight) {
-    int x1_clipped = std::max(0, std::min(static_cast<int>(x1), imageWidth - 1));
-    int y1_clipped = std::max(0, std::min(static_cast<int>(y1), imageHeight - 1));
-    int x2_clipped = std::max(0, std::min(static_cast<int>(x2), imageWidth - 1));
-    int y2_clipped = std::max(0, std::min(static_cast<int>(y2), imageHeight - 1));
-    return cv::Rect(cv::Point(x1_clipped, y1_clipped), cv::Point(x2_clipped, y2_clipped));
+cv::Rect YoloDetect::clipBox(float x1, float y1, float x2, float y2,
+                              int imageWidth, int imageHeight)
+{
+    int x1_c = std::max(0, std::min(static_cast<int>(x1), imageWidth  - 1));
+    int y1_c = std::max(0, std::min(static_cast<int>(y1), imageHeight - 1));
+    int x2_c = std::max(0, std::min(static_cast<int>(x2), imageWidth  - 1));
+    int y2_c = std::max(0, std::min(static_cast<int>(y2), imageHeight - 1));
+    return cv::Rect(cv::Point(x1_c, y1_c), cv::Point(x2_c, y2_c));
 }
 
-std::vector<Ort::Value> YoloDetect::RunInference(cv::Mat& inputImage){
-    
-    size_t num_input_nodes = session->GetInputCount();
+std::vector<Ort::Value> YoloDetect::RunInference(cv::Mat& inputImage)
+{
+    size_t num_input_nodes  = session->GetInputCount();
     size_t num_output_nodes = session->GetOutputCount();
-    std::vector<int64_t> inputDims = session->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape();
+    std::vector<int64_t> inputDims = session->GetInputTypeInfo(0)
+                                          .GetTensorTypeAndShapeInfo()
+                                          .GetShape();
 
     Ort::MemoryInfo memoryInfo = Ort::MemoryInfo::CreateCpu(
-                OrtAllocatorType::OrtArenaAllocator, OrtMemType::OrtMemTypeDefault);
+        OrtAllocatorType::OrtArenaAllocator, OrtMemType::OrtMemTypeDefault);
 
-    Ort::Value inputTensor = Ort::Value::CreateTensor<float>(memoryInfo,
-                                                              inputImage.ptr<float>(),
-                                                              inputImage.total() * sizeof(float),
-                                                              inputDims.data(),
-                                                              inputDims.size());
-    
-    std::vector<Ort::Value> outputTensors = session->Run(Ort::RunOptions{nullptr},
-                                                        &input_node_name,
-                                                        &inputTensor,
-                                                        num_input_nodes,
-                                                        &output_node_name,
-                                                        num_output_nodes);
+    Ort::Value inputTensor = Ort::Value::CreateTensor<float>(
+        memoryInfo,
+        inputImage.ptr<float>(),
+        inputImage.total() * sizeof(float),
+        inputDims.data(),
+        inputDims.size());
+
+    std::vector<Ort::Value> outputTensors = session->Run(
+        Ort::RunOptions{nullptr},
+        &input_node_name,
+        &inputTensor,
+        num_input_nodes,
+        &output_node_name,
+        num_output_nodes);
+
     return outputTensors;
 }
-

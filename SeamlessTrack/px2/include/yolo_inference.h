@@ -1,3 +1,6 @@
+#ifndef YOLO_INFERENCE_H_
+#define YOLO_INFERENCE_H_
+
 #include <opencv2/opencv.hpp>
 #include <onnxruntime/core/session/onnxruntime_cxx_api.h>
 #include <iostream>
@@ -5,11 +8,9 @@
 #include <vector>
 #include <string>
 
-
-extern std::vector<std::string> classNames; // Use extern to declare the variable
+extern std::vector<std::string> classNames;
 
 enum TrackingMode { SINGLE, GROUP };
-
 
 typedef struct Result {
     int x1;
@@ -28,9 +29,7 @@ typedef struct Result {
        accuracy = accuracy_;
    }
 
-} result_t ;
-
-
+} result_t;
 
 class YoloDetect {
 public:
@@ -46,14 +45,20 @@ private:
     Ort::Session* session;
     Ort::RunOptions run_options;
     int numthreads = 0;
-    const char* input_node_name = "images";
-    const char* output_node_name = "output";
+
+    // ============================================================
+    //  YOLO11 uses "output0", not "output"
+    // ============================================================
+    const char* input_node_name  = "images";
+    const char* output_node_name = "output0";  // FIXED for YOLO11
     
-    TrackingMode tracking_mode = SINGLE; // default
+    TrackingMode tracking_mode = SINGLE;
     int pad_size_y;
     int pad_size_x;
     int model_width_after_padding;
     int model_height_after_padding;
     
-    int track_id = -1; // added for SORT ID
+    int track_id = -1;
 };
+
+#endif  // YOLO_INFERENCE_H_
