@@ -25,7 +25,6 @@
 // --- Project ---
 #include "yolo_inference.h"
 #include "vision/camera_calibration.hpp"
-#include "vision/thirds_target.hpp"
 #include "control/axis_pd_controller.hpp"
 #include "vision/bbox_geometry.hpp"
 #include "vision/capture_settings.hpp"
@@ -110,7 +109,6 @@ private:
   // ===== Control params =====
   int    lost_max_frames_ = 15;
   bool   save_frames_     = false;
-  vision::thirds::ThirdsTarget thirds_target_ = vision::thirds::ThirdsTarget::CENTER;
   bool   preproc_enable_{false};
   double target_x = -1.0;
   double target_y = -1.0;
