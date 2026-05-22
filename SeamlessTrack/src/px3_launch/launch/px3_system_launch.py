@@ -26,7 +26,6 @@ def generate_launch_description():
     # px2 params
     arg_lost = DeclareLaunchArgument("lost_max_frames", default_value="15")
     arg_save = DeclareLaunchArgument("save_frames", default_value="false")
-    arg_thirds = DeclareLaunchArgument("thirds_target", default_value="center")
     arg_prepro_use = DeclareLaunchArgument("preprocess_enable", default_value="true")
 
     arg_xmax = DeclareLaunchArgument("xmax", default_value="350.0")
@@ -34,9 +33,8 @@ def generate_launch_description():
     arg_ymax = DeclareLaunchArgument("ymax", default_value="90.0")
     arg_ymin = DeclareLaunchArgument("ymin", default_value="20.0")
 
-    arg_x_center_deg = DeclareLaunchArgument("x_center_deg", default_value="30.0")
-    arg_y_center_deg = DeclareLaunchArgument("y_center_deg", default_value="20.0")
-
+    arg_x_center_deg = DeclareLaunchArgument("x_center_deg", default_value="90.0") 
+    arg_y_center_deg = DeclareLaunchArgument("y_center_deg", default_value="90.0")
     # embedded px3 params (passed to px2 executable)
     arg_serial = DeclareLaunchArgument("serial_port", default_value="/dev/ttyACM0")
     arg_baudrate = DeclareLaunchArgument("baudrate", default_value="115200")
@@ -56,7 +54,6 @@ def generate_launch_description():
                 "save_frames": ParameterValue(
                     LaunchConfiguration("save_frames"), value_type=bool
                 ),
-                "thirds_target": LaunchConfiguration("thirds_target"),
                 "preprocess_enable": ParameterValue(
                     LaunchConfiguration("preprocess_enable"), value_type=bool
                 ),
@@ -110,7 +107,6 @@ def generate_launch_description():
             arg_min_fr,
             arg_lost,
             arg_save,
-            arg_thirds,
             arg_prepro_use,
             arg_xmax,
             arg_xmin,

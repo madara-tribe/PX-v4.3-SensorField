@@ -9,11 +9,10 @@ ros2 launch px3_launch px3_system_launch.py \
   camera_path:=/dev/video2 \
   serial_port:=/dev/ttyACM0 \
   baudrate:=115200 \
-  x_center_deg:=100.0 \
-  y_center_deg:=40.0 \
-  xmax:=170.0 xmin:=20.0 \
-  ymax:=100.0  ymin:=10.0 \
-  thirds_target:=center \
+  x_center_deg:=90.0 \
+  y_center_deg:=90.0 \
+  xmax:=130.0 xmin:=50.0 \
+  ymax:=110.0  ymin:=70.0 \
   preprocess_enable:=false \
   save_frames:=true \
   watch_width:=320 \

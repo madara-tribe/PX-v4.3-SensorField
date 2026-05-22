@@ -40,8 +40,6 @@ OnnxInferenceNode::OnnxInferenceNode()
 
   save_frames_         = declare_parameter<bool>("save_frames", false);
 
-  thirds_target_       = vision::thirds::parseThirdsTarget(
-                           declare_parameter<std::string>("thirds_target", "center"));
   preproc_enable_      = declare_parameter<bool>("preprocess_enable", true);
 
   x_max_               = declare_parameter<double>("xmax",        180.0);
@@ -340,7 +338,7 @@ bool OnnxInferenceNode::wait_for_ack_ms(int timeout_ms)
 void OnnxInferenceNode::computeYawDeg(const cv::Rect2d& box)
 {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
-  target_x = vision::thirds::thirdsX(active_width_, thirds_target_, p_meas.x);
+  target_x = active_width_ / 2.0;
   const cv::Point2f p_tgt((float)target_x, p_meas.y);
 
   const double yaw_rad = control::yawErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
@@ -386,12 +384,24 @@ void OnnxInferenceNode::saveThirdsOverlayIfNeeded(const cv::Mat& frame,
   if (!save_frames_) return;
   if (roi_img.area() < kMinBoxArea) return;
 
+  // 検出された物体の中心座標を計算
+  const int center_x = static_cast<int>(roi_img.x + roi_img.width / 2);
+  const int center_y = static_cast<int>(roi_img.y + roi_img.height / 2);
+
   cv::Mat vis = frame.clone();
-  vision::thirds::drawThirdsOverlayXY(vis,
-      (target_x >= 0 ? static_cast<int>(std::lround(target_x)) : -1),
-      (target_y >= 0 ? static_cast<int>(std::lround(target_y)) : -1),
-      {0,255,255}, {0,0,255}, {255,0,255});
-  cv::rectangle(vis, roi_img, {0,255,0}, 2);
+
+  // 検出された物体の中心に十字マーカーを描画
+  cv::drawMarker(vis, cv::Point(center_x, center_y), cv::Scalar(0, 0, 255),
+                 cv::MARKER_CROSS, 30, 2, cv::LINE_AA);
+
+  // 検出された物体の中心を通る縦線と横線を描画
+  cv::line(vis, cv::Point(center_x, 0), cv::Point(center_x, frame.rows),
+           cv::Scalar(0, 255, 0), 1, cv::LINE_AA);
+  cv::line(vis, cv::Point(0, center_y), cv::Point(frame.cols, center_y),
+           cv::Scalar(0, 255, 0), 1, cv::LINE_AA);
+
+  // 検出された物体のバウンディングボックスを描画
+  cv::rectangle(vis, roi_img, cv::Scalar(255, 0, 0), 2, cv::LINE_AA);
 
   const std::filesystem::path out =
     std::filesystem::path(pkg_path) / "data"
