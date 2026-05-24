@@ -1,0 +1,10 @@
+USB 2.0 Camera: HD USB Camera (usb-0000:00:14.0-3):
+	/dev/video2
+	/dev/video3
+	/dev/media1
+
+USB HD Webcam: USB HD Webcam (usb-0000:00:14.0-6):
+	/dev/video0
+	/dev/video1
+	/dev/media0
+
