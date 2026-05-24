@@ -158,7 +158,7 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions& options)
   const auto port = declare_parameter<std::string>("serial_port", "/dev/ttyACM0");
   const auto baud = declare_parameter<int>("baudrate", 115200);
   x_center_deg_   = declare_parameter<double>("x_center_deg", 90.0);
-  y_center_deg_   = declare_parameter<double>("y_center_deg", 60.0);
+  y_center_deg_   = declare_parameter<double>("y_center_deg", 90.0);
 
   // サーボパルス幅（マイクロ秒）: MG996R の動作範囲に合わせて設定
   const uint16_t x_pulse_min = 544;
