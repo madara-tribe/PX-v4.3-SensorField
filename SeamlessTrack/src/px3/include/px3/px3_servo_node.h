@@ -8,12 +8,11 @@
 #include <thread>
 #include <vector>
 
+#include "custom_msgs/msg/abs_result.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/bool.hpp"
-#include "custom_msgs/msg/abs_result.hpp"
 
-namespace px3_embedded
-{
+namespace px3_embedded {
 
 // ============================================================
 //  ピン・コマンド定数
@@ -22,22 +21,22 @@ namespace px3_embedded
 // サーボピン番号（Arduino 側ピン番号）
 inline constexpr int SERVO_X_PIN = 10;
 inline constexpr int SERVO_Y_PIN = 9;
-inline constexpr int PIR_PIN     = 2;   // SB612B OUT → Arduino D2
+inline constexpr int PIR_PIN = 2; // SB612B OUT → Arduino D2
 
 // Telemetrix コマンド ID
 inline constexpr uint8_t CMD_SERVO_ATTACH = 7;
-inline constexpr uint8_t CMD_SERVO_WRITE  = 8;
+inline constexpr uint8_t CMD_SERVO_WRITE = 8;
 inline constexpr uint8_t CMD_SERVO_DETACH = 9;
 inline constexpr uint8_t CMD_SET_PIN_MODE = 1;
-inline constexpr uint8_t CMD_ARE_U_THERE  = 6;
+inline constexpr uint8_t CMD_ARE_U_THERE = 6;
 
 // Telemetrix レポート ID
-inline constexpr uint8_t REPORT_DIGITAL   = 2;   // DIGITAL_REPORT
+inline constexpr uint8_t REPORT_DIGITAL = 2; // DIGITAL_REPORT
 inline constexpr uint8_t REPORT_I_AM_HERE = 6;
-inline constexpr uint8_t REPORT_FIRMWARE  = 5;
+inline constexpr uint8_t REPORT_FIRMWARE = 5;
 
 // ピンモード
-inline constexpr uint8_t PIN_MODE_INPUT    = 0;
+inline constexpr uint8_t PIN_MODE_INPUT = 0;
 inline constexpr uint8_t REPORTING_ENABLED = 1;
 
 // ============================================================
@@ -46,8 +45,7 @@ inline constexpr uint8_t REPORTING_ENABLED = 1;
 //    サーボコマンドの送信（write 側）と、PIR の DIGITAL_REPORT 受信
 //    （read_loop スレッド）の両方を担う。
 // ============================================================
-class TelemetrixSerial
-{
+class TelemetrixSerial {
 public:
   // PIR 変化通知コールバック型: on_pir_change(pin, value)
   using PirCallback = std::function<void(uint8_t pin, uint8_t value)>;
@@ -85,8 +83,8 @@ private:
   std::mutex write_mtx_;
 
   std::atomic<bool> read_running_{false};
-  std::thread       read_thread_;
-  PirCallback       pir_cb_;
+  std::thread read_thread_;
+  PirCallback pir_cb_;
 
   std::atomic<bool> shutdown_done_{false};
 };
@@ -96,8 +94,7 @@ private:
 //    /inference トピックを受信してサーボを駆動し、
 //    PIR の変化を /pir/state として publish する ROS2 ノード。
 // ============================================================
-class Px3ServoNode : public rclcpp::Node
-{
+class Px3ServoNode : public rclcpp::Node {
 public:
   explicit Px3ServoNode(const rclcpp::NodeOptions& options = rclcpp::NodeOptions());
   ~Px3ServoNode() override;
@@ -114,13 +111,13 @@ private:
   double x_center_deg_ = 90.0;
   double y_center_deg_ = 60.0;
 
-  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr  ready_pub_;
-  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr  ack_pub_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr ready_pub_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr ack_pub_;
   rclcpp::Subscription<custom_msgs::msg::AbsResult>::SharedPtr sub_;
 
-  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr  pir_state_pub_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr pir_state_pub_;
 
   std::atomic<bool> pir_detected_{false};
 };
 
-}  // namespace px3_embedded
+} // namespace px3_embedded

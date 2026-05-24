@@ -1,0 +1,47 @@
+# Optional Phase 2 template: activate only after confirming ROS/ONNX dependencies.
+# Do not place this file under .github/workflows until it succeeds locally or in a test branch.
+
+name: cpp-ros2-build-test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ros2-colcon-build-test:
+    name: ros2-colcon-build-test
+    runs-on: ubuntu-22.04
+    container:
+      image: ros:humble-ros-base-jammy
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install ROS build tools
+        shell: bash
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y             build-essential             python3-colcon-common-extensions             python3-rosdep
+
+      - name: Install rosdep dependencies
+        shell: bash
+        run: |
+          rosdep init 2>/dev/null || true
+          rosdep update
+          rosdep install             --from-paths SeamlessTrack/src             --ignore-src             --rosdistro humble             -r -y
+
+      - name: Build ROS2 workspace packages
+        shell: bash
+        run: |
+          . /opt/ros/humble/setup.sh
+          colcon build             --base-paths SeamlessTrack/src             --symlink-install             --event-handlers console_direct+
+
+      - name: Test ROS2 workspace packages
+        shell: bash
+        run: |
+          . /opt/ros/humble/setup.sh
+          . install/setup.sh
+          colcon test             --base-paths SeamlessTrack/src             --event-handlers console_direct+
+          colcon test-result --verbose

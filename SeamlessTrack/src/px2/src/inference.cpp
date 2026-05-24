@@ -4,65 +4,62 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <iostream>
 #include <string>
-#include <filesystem>
 
 #define YOLO_INPUT_H 640
 #define YOLO_INPUT_W 640
-#define ONNX_YOLO_PATH  "weights/yolov7Tiny_640_640.onnx"
+#define ONNX_YOLO_PATH "weights/yolov7Tiny_640_640.onnx"
 #define CALIB_YAML_PATH "weights/calib_result.yaml"
 
 using namespace std::chrono_literals;
 
-namespace onnx_inference
-{
+namespace onnx_inference {
 
-OnnxInferenceNode::OnnxInferenceNode()
-: Node("px2")
-{
+OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   // -------------------- parameters --------------------
-  device_path         = declare_parameter<std::string>("device_path", "/dev/video2");
+  device_path = declare_parameter<std::string>("device_path", "/dev/video2");
 
-  watch_width_        = declare_parameter<int>   ("watch_width",  320);
-  watch_height_       = declare_parameter<int>   ("watch_height", 240);
-  watch_fps_          = declare_parameter<double>("watch_fps",    10.0);
+  watch_width_ = declare_parameter<int>("watch_width", 320);
+  watch_height_ = declare_parameter<int>("watch_height", 240);
+  watch_fps_ = declare_parameter<double>("watch_fps", 10.0);
 
-  active_width_       = declare_parameter<int>   ("active_width",  1920);
-  active_height_      = declare_parameter<int>   ("active_height", 1080);
+  active_width_ = declare_parameter<int>("active_width", 1920);
+  active_height_ = declare_parameter<int>("active_height", 1080);
   const double active_fps = declare_parameter<double>("active_fps", 30.0);
 
-  motion_diff_thresh_ = declare_parameter<int>   ("motion_diff_thresh",  25);
-  motion_ratio_thresh_= declare_parameter<double>("motion_ratio_thresh", 0.01);
-  motion_min_frames_  = declare_parameter<int>   ("motion_min_frames",   2);
+  motion_diff_thresh_ = declare_parameter<int>("motion_diff_thresh", 25);
+  motion_ratio_thresh_ = declare_parameter<double>("motion_ratio_thresh", 0.01);
+  motion_min_frames_ = declare_parameter<int>("motion_min_frames", 2);
 
-  lost_max_frames_    = declare_parameter<int> ("lost_max_frames",    15);
-  save_frames_        = declare_parameter<bool>("save_frames",        false);
-  preproc_enable_     = declare_parameter<bool>("preprocess_enable",  true);
+  lost_max_frames_ = declare_parameter<int>("lost_max_frames", 15);
+  save_frames_ = declare_parameter<bool>("save_frames", false);
+  preproc_enable_ = declare_parameter<bool>("preprocess_enable", true);
 
-  x_max_              = declare_parameter<double>("xmax",        350.0);
-  x_min_              = declare_parameter<double>("xmin",          0.0);
-  y_max_              = declare_parameter<double>("ymax",         90.0);
-  y_min_              = declare_parameter<double>("ymin",         20.0);
-  x_center_deg_       = declare_parameter<double>("x_center_deg",  90.0);
-  y_center_deg_       = declare_parameter<double>("y_center_deg",  90.0);
+  x_max_ = declare_parameter<double>("xmax", 350.0);
+  x_min_ = declare_parameter<double>("xmin", 0.0);
+  y_max_ = declare_parameter<double>("ymax", 90.0);
+  y_min_ = declare_parameter<double>("ymin", 20.0);
+  x_center_deg_ = declare_parameter<double>("x_center_deg", 90.0);
+  y_center_deg_ = declare_parameter<double>("y_center_deg", 90.0);
 
   // -------------------- axis controllers --------------------
-  yaw_axis_.Kp           = kp_yaw_;
-  yaw_axis_.Kd           = kd_yaw_;
+  yaw_axis_.Kp = kp_yaw_;
+  yaw_axis_.Kd = kd_yaw_;
   yaw_axis_.max_step_deg = MAX_STEP;
-  yaw_axis_.center_deg   = x_center_deg_;
-  yaw_axis_.min_deg      = x_min_;
-  yaw_axis_.max_deg      = x_max_;
+  yaw_axis_.center_deg = x_center_deg_;
+  yaw_axis_.min_deg = x_min_;
+  yaw_axis_.max_deg = x_max_;
   yaw_axis_.validate("yaw_axis");
   yaw_axis_.reset(0.0);
 
-  pitch_axis_.Kp           = kp_pitch_;
-  pitch_axis_.Kd           = kd_pitch_;
+  pitch_axis_.Kp = kp_pitch_;
+  pitch_axis_.Kd = kd_pitch_;
   pitch_axis_.max_step_deg = MAX_STEP;
-  pitch_axis_.center_deg   = y_center_deg_;
-  pitch_axis_.min_deg      = y_min_;
-  pitch_axis_.max_deg      = y_max_;
+  pitch_axis_.center_deg = y_center_deg_;
+  pitch_axis_.min_deg = y_min_;
+  pitch_axis_.max_deg = y_max_;
   pitch_axis_.validate("pitch_axis");
   pitch_axis_.reset(0.0);
 
@@ -78,8 +75,8 @@ OnnxInferenceNode::OnnxInferenceNode()
     auto qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
     wakeup_pub_ = create_publisher<std_msgs::msg::Bool>("px_wakeup", qos);
     wakeup_sub_ = create_subscription<std_msgs::msg::Bool>(
-      "px_wakeup", qos,
-      std::bind(&OnnxInferenceNode::onWakeupReceived, this, std::placeholders::_1));
+        "px_wakeup", qos,
+        std::bind(&OnnxInferenceNode::onWakeupReceived, this, std::placeholders::_1));
     publishWakeup(false);
   }
 
@@ -89,17 +86,16 @@ OnnxInferenceNode::OnnxInferenceNode()
     rclcpp::SubscriptionOptions opts;
     opts.callback_group = ack_group_;
     px3_ack_sub_ = create_subscription<std_msgs::msg::Bool>(
-      "px3_ack", rclcpp::QoS(10),
-      std::bind(&OnnxInferenceNode::onPx3AckReceived, this, std::placeholders::_1),
-      opts);
+        "px3_ack", rclcpp::QoS(10),
+        std::bind(&OnnxInferenceNode::onPx3AckReceived, this, std::placeholders::_1), opts);
   }
 
   {
     // /px3_ready: transient_local で px2 の起動タイミングに依存せず受信する
     auto ready_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
     px3_ready_sub_ = create_subscription<std_msgs::msg::Bool>(
-      "px3_ready", ready_qos,
-      std::bind(&OnnxInferenceNode::onPx3ReadyReceived, this, std::placeholders::_1));
+        "px3_ready", ready_qos,
+        std::bind(&OnnxInferenceNode::onPx3ReadyReceived, this, std::placeholders::_1));
   }
 
   // -------------------- camera --------------------
@@ -110,13 +106,15 @@ OnnxInferenceNode::OnnxInferenceNode()
     throw std::runtime_error("camera open failed");
   }
   // カメラは起動時に1回だけ初期化する。モード遷移中は解像度を変更しない。
-  vision::capture::applyCameraSettingsToCap(cap_, get_logger(), active_width_, active_height_, active_fps);
+  vision::capture::applyCameraSettingsToCap(cap_, get_logger(), active_width_, active_height_,
+                                            active_fps);
   mode_ = Mode::WATCH;
 
   // -------------------- calibration + model --------------------
-  if (vision::loadCalibrationFile(pkg_path + CALIB_YAML_PATH, active_width_, active_height_, calib_)) {
-    RCLCPP_INFO(get_logger(), "Loaded calibration: (calib %dx%d -> active %dx%d)",
-      calib_.calib_w, calib_.calib_h, active_width_, active_height_);
+  if (vision::loadCalibrationFile(pkg_path + CALIB_YAML_PATH, active_width_, active_height_,
+                                  calib_)) {
+    RCLCPP_INFO(get_logger(), "Loaded calibration: (calib %dx%d -> active %dx%d)", calib_.calib_w,
+                calib_.calib_h, active_width_, active_height_);
   } else {
     RCLCPP_WARN(get_logger(), "Calibration not loaded.");
     throw std::runtime_error("Calibration not loaded");
@@ -129,15 +127,15 @@ OnnxInferenceNode::OnnxInferenceNode()
 
 // /px_wakeup=true を受信したとき wakeup_requested_ フラグを立てる。
 // runPipelineLoop() の WATCH ループが exchange(false) で読み取り、DETECT 遷移のトリガーとなる。
-void OnnxInferenceNode::onWakeupReceived(const std_msgs::msg::Bool::SharedPtr msg)
-{
-  if (msg->data) wakeup_requested_.store(true);
+void OnnxInferenceNode::onWakeupReceived(const std_msgs::msg::Bool::SharedPtr msg) {
+  if (msg->data)
+    wakeup_requested_.store(true);
 }
 
 // /px3_ack=true を受信したとき ack_ready_ をセットし、wait_for_ack_ms() の待機を解除する。
-void OnnxInferenceNode::onPx3AckReceived(std_msgs::msg::Bool::ConstSharedPtr msg)
-{
-  if (!msg->data) return;
+void OnnxInferenceNode::onPx3AckReceived(std_msgs::msg::Bool::ConstSharedPtr msg) {
+  if (!msg->data)
+    return;
   {
     std::lock_guard<std::mutex> lk(ack_mtx_);
     ack_ready_ = true;
@@ -147,8 +145,7 @@ void OnnxInferenceNode::onPx3AckReceived(std_msgs::msg::Bool::ConstSharedPtr msg
 
 // /px3_ready=true を受信したとき px3_ready_ フラグを立てる。
 // このフラグが立つまで DETECT モードへの遷移は抑制される。
-void OnnxInferenceNode::onPx3ReadyReceived(const std_msgs::msg::Bool::SharedPtr msg)
-{
+void OnnxInferenceNode::onPx3ReadyReceived(const std_msgs::msg::Bool::SharedPtr msg) {
   if (msg->data) {
     px3_ready_ = true;
     RCLCPP_INFO(get_logger(), "px2: received px3_ready=True");
@@ -158,8 +155,7 @@ void OnnxInferenceNode::onPx3ReadyReceived(const std_msgs::msg::Bool::SharedPtr 
 // フレーム差分でモーションを検出する。
 // 入力フレームを watch_width_ x watch_height_ にリサイズして前フレームと比較し、
 // motion_min_frames_ 連続でモーション比率が閾値を超えたとき true を返す。
-bool OnnxInferenceNode::detectMotionByFrameDiff(const cv::Mat& frame_bgr)
-{
+bool OnnxInferenceNode::detectMotionByFrameDiff(const cv::Mat& frame_bgr) {
   cv::Mat gray;
   cv::cvtColor(frame_bgr, gray, cv::COLOR_BGR2GRAY);
 
@@ -177,25 +173,25 @@ bool OnnxInferenceNode::detectMotionByFrameDiff(const cv::Mat& frame_bgr)
   cv::threshold(diff, thr, motion_diff_thresh_, 255, cv::THRESH_BINARY);
 
   const int motion_pixels = cv::countNonZero(thr);
-  const double ratio = static_cast<double>(motion_pixels)
-                     / (static_cast<double>(watch_width_) * watch_height_);
+  const double ratio =
+      static_cast<double>(motion_pixels) / (static_cast<double>(watch_width_) * watch_height_);
   prev_watch_gray_ = gray;
 
-  if (ratio > motion_ratio_thresh_) motion_streak_++;
-  else                              motion_streak_ = 0;
+  if (ratio > motion_ratio_thresh_)
+    motion_streak_++;
+  else
+    motion_streak_ = 0;
 
   return (motion_streak_ >= motion_min_frames_);
 }
 
-void OnnxInferenceNode::publishWakeup(bool on)
-{
+void OnnxInferenceNode::publishWakeup(bool on) {
   std_msgs::msg::Bool m;
   m.data = on;
   wakeup_pub_->publish(m);
 }
 
-void OnnxInferenceNode::enterWatchMode()
-{
+void OnnxInferenceNode::enterWatchMode() {
   mode_ = Mode::WATCH;
   no_det_frames_ = 0;
   motion_streak_ = 0;
@@ -205,8 +201,7 @@ void OnnxInferenceNode::enterWatchMode()
   RCLCPP_INFO(get_logger(), "px2: enter WATCH mode");
 }
 
-void OnnxInferenceNode::enterDetectTrackMode()
-{
+void OnnxInferenceNode::enterDetectTrackMode() {
   mode_ = Mode::DETECT_TRACK;
   no_det_frames_ = 0;
   yaw_axis_.reset(0.0);
@@ -216,16 +211,13 @@ void OnnxInferenceNode::enterDetectTrackMode()
   RCLCPP_INFO(get_logger(), "px2: enter DETECT+TRACK mode");
 }
 
-bool OnnxInferenceNode::wait_for_ack_ms(int timeout_ms)
-{
+bool OnnxInferenceNode::wait_for_ack_ms(int timeout_ms) {
   std::unique_lock<std::mutex> lk(ack_mtx_);
-  return ack_cv_.wait_for(lk, std::chrono::milliseconds(timeout_ms),
-                          [this]{ return ack_ready_; });
+  return ack_cv_.wait_for(lk, std::chrono::milliseconds(timeout_ms), [this] { return ack_ready_; });
 }
 
 // bbox 水平中心と画像中心のピクセル差からヨー誤差を計算し servo_x_deg_ を更新する。
-void OnnxInferenceNode::computeYawDeg(const cv::Rect2d& box)
-{
+void OnnxInferenceNode::computeYawDeg(const cv::Rect2d& box) {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
   const double target_x = active_width_ / 2.0;
   const cv::Point2f p_tgt((float)target_x, p_meas.y);
@@ -233,13 +225,13 @@ void OnnxInferenceNode::computeYawDeg(const cv::Rect2d& box)
   const double yaw_rad = control::yawErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
   servo_x_deg_ = yaw_axis_.updateFromErrorRad(yaw_rad);
 
-  RCLCPP_INFO(get_logger(), "yaw_rad=%.3f | err_deg=%.2f | servo_x_deg_=%.2f",
-    yaw_rad, yaw_axis_.prev_err_deg, servo_x_deg_);
+  RCLCPP_INFO(get_logger(), "yaw_rad=%.3f | err_deg=%.2f | servo_x_deg_=%.2f", yaw_rad,
+              yaw_axis_.prev_err_deg, servo_x_deg_);
 }
 
-// bbox 垂直中心と目標高さ（active_height_ × kTargetYRatio）のピクセル差からピッチ誤差を計算し servo_y_deg_ を更新する。
-void OnnxInferenceNode::computePitchDeg(const cv::Rect2d& box)
-{
+// bbox 垂直中心と目標高さ（active_height_ × kTargetYRatio）のピクセル差からピッチ誤差を計算し
+// servo_y_deg_ を更新する。
+void OnnxInferenceNode::computePitchDeg(const cv::Rect2d& box) {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
   const double target_y_local = active_height_ * kTargetYRatio;
   const cv::Point2f p_tgt(p_meas.x, (float)target_y_local);
@@ -247,13 +239,15 @@ void OnnxInferenceNode::computePitchDeg(const cv::Rect2d& box)
   const double pitch_rad = control::pitchErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
   servo_y_deg_ = pitch_axis_.updateFromErrorRad(pitch_rad);
 
-  RCLCPP_INFO(get_logger(), "pitch_rad=%.3f | err_deg=%.2f | servo_y_deg_=%.2f",
-    pitch_rad, pitch_axis_.prev_err_deg, servo_y_deg_);
+  RCLCPP_INFO(get_logger(), "pitch_rad=%.3f | err_deg=%.2f | servo_y_deg_=%.2f", pitch_rad,
+              pitch_axis_.prev_err_deg, servo_y_deg_);
 }
 
-void OnnxInferenceNode::publishState(float yaw_deg, float pitch_deg)
-{
-  { std::lock_guard<std::mutex> lk(ack_mtx_); ack_ready_ = false; }
+void OnnxInferenceNode::publishState(float yaw_deg, float pitch_deg) {
+  {
+    std::lock_guard<std::mutex> lk(ack_mtx_);
+    ack_ready_ = false;
+  }
 
   custom_msgs::msg::AbsResult m;
   m.x_angle = yaw_deg;
@@ -266,55 +260,53 @@ void OnnxInferenceNode::publishState(float yaw_deg, float pitch_deg)
 }
 
 // save_frames_ が true のとき、bbox オーバーレイ画像を data/ ディレクトリに保存する。
-void OnnxInferenceNode::saveThirdsOverlayIfNeeded(const cv::Mat& frame,
-                                                  const cv::Rect2d& roi_img,
-                                                  int frame_id,
-                                                  const std::string& name_prefix)
-{
-  if (!save_frames_) return;
-  if (roi_img.area() < kMinBoxArea) return;
+void OnnxInferenceNode::saveThirdsOverlayIfNeeded(const cv::Mat& frame, const cv::Rect2d& roi_img,
+                                                  int frame_id, const std::string& name_prefix) {
+  if (!save_frames_)
+    return;
+  if (roi_img.area() < kMinBoxArea)
+    return;
 
-  const int center_x = static_cast<int>(roi_img.x + roi_img.width  / 2);
+  const int center_x = static_cast<int>(roi_img.x + roi_img.width / 2);
   const int center_y = static_cast<int>(roi_img.y + roi_img.height / 2);
 
   cv::Mat vis = frame.clone();
-  cv::drawMarker(vis, cv::Point(center_x, center_y), cv::Scalar(0, 0, 255),
-                 cv::MARKER_CROSS, 30, 2, cv::LINE_AA);
-  cv::line(vis, cv::Point(center_x, 0), cv::Point(center_x, frame.rows),
-           cv::Scalar(0, 255, 0), 1, cv::LINE_AA);
-  cv::line(vis, cv::Point(0, center_y), cv::Point(frame.cols, center_y),
-           cv::Scalar(0, 255, 0), 1, cv::LINE_AA);
+  cv::drawMarker(vis, cv::Point(center_x, center_y), cv::Scalar(0, 0, 255), cv::MARKER_CROSS, 30, 2,
+                 cv::LINE_AA);
+  cv::line(vis, cv::Point(center_x, 0), cv::Point(center_x, frame.rows), cv::Scalar(0, 255, 0), 1,
+           cv::LINE_AA);
+  cv::line(vis, cv::Point(0, center_y), cv::Point(frame.cols, center_y), cv::Scalar(0, 255, 0), 1,
+           cv::LINE_AA);
   cv::rectangle(vis, roi_img, cv::Scalar(255, 0, 0), 2, cv::LINE_AA);
 
   const std::filesystem::path out =
-    std::filesystem::path(pkg_path) / "data"
-    / (name_prefix + std::to_string(frame_id) + ".png");
+      std::filesystem::path(pkg_path) / "data" / (name_prefix + std::to_string(frame_id) + ".png");
   cv::imwrite(out.string(), vis);
   RCLCPP_INFO(get_logger(), "px2: saved image -> %s", out.string().c_str());
 }
 
-void OnnxInferenceNode::callbackInference()
-{
-  if (started_) return;
+void OnnxInferenceNode::callbackInference() {
+  if (started_)
+    return;
   started_ = true;
   pipeline_thread_ = std::thread(&OnnxInferenceNode::runPipelineLoop, this);
 }
 
-void OnnxInferenceNode::runPipelineLoop()
-{
+void OnnxInferenceNode::runPipelineLoop() {
   RCLCPP_INFO(get_logger(), "[px2] Starting WATCH->DETECT+TRACK state machine.");
 
   int frame_id = 0;
   cv::Mat frame;
 
   while (rclcpp::ok() && cap_.read(frame)) {
-    if (frame.empty()) continue;
+    if (frame.empty())
+      continue;
 
     // ===== WATCH =====
     if (mode_ == Mode::WATCH) {
       const auto t0 = std::chrono::steady_clock::now();
 
-      const bool motion     = detectMotionByFrameDiff(frame);
+      const bool motion = detectMotionByFrameDiff(frame);
       const bool ext_wakeup = wakeup_requested_.exchange(false);
       if ((motion || ext_wakeup) && px3_ready_.load()) {
         enterDetectTrackMode();
@@ -322,10 +314,11 @@ void OnnxInferenceNode::runPipelineLoop()
       }
 
       // カメラは active_fps で動作し続け、watch_fps_ レートでスロットリングする
-      const double fps  = (watch_fps_ > 0.0 ? watch_fps_ : 2.0);
+      const double fps = (watch_fps_ > 0.0 ? watch_fps_ : 2.0);
       const auto period = std::chrono::duration<double>(1.0 / fps);
-      const auto dt     = std::chrono::steady_clock::now() - t0;
-      if (dt < period) std::this_thread::sleep_for(period - dt);
+      const auto dt = std::chrono::steady_clock::now() - t0;
+      if (dt < period)
+        std::this_thread::sleep_for(period - dt);
 
       ++frame_id;
       continue;
@@ -333,9 +326,9 @@ void OnnxInferenceNode::runPipelineLoop()
 
     // ===== DETECT+TRACK =====
     const cv::Size imsz = frame.size();
-    cv::Mat inputImage            = yolo_->preprocess(frame, YOLO_INPUT_H, YOLO_INPUT_W);
+    cv::Mat inputImage = yolo_->preprocess(frame, YOLO_INPUT_H, YOLO_INPUT_W);
     std::vector<Ort::Value> outputTensors = yolo_->RunInference(inputImage);
-    std::vector<Result> results   = yolo_->postprocess(imsz, outputTensors);
+    std::vector<Result> results = yolo_->postprocess(imsz, outputTensors);
 
     cv::Rect2d box = vision::bbox::findBiggestBBox(results);
 
@@ -346,17 +339,14 @@ void OnnxInferenceNode::runPipelineLoop()
       publishState(static_cast<float>(servo_x_deg_), static_cast<float>(servo_y_deg_));
 
       // bbox 中心と画像中心のピクセル距離をログ出力
-      const cv::Point2f bbox_center(
-        static_cast<float>(box.x + box.width  / 2.0),
-        static_cast<float>(box.y + box.height / 2.0));
-      const cv::Point2f img_center(
-        static_cast<float>(active_width_  / 2.0),
-        static_cast<float>(active_height_ / 2.0));
-      const float dist = std::hypot(bbox_center.x - img_center.x,
-                                    bbox_center.y - img_center.y);
+      const cv::Point2f bbox_center(static_cast<float>(box.x + box.width / 2.0),
+                                    static_cast<float>(box.y + box.height / 2.0));
+      const cv::Point2f img_center(static_cast<float>(active_width_ / 2.0),
+                                   static_cast<float>(active_height_ / 2.0));
+      const float dist = std::hypot(bbox_center.x - img_center.x, bbox_center.y - img_center.y);
       RCLCPP_INFO(get_logger(),
-        "px2: bbox_center=(%.1f, %.1f) img_center=(%.1f, %.1f) dist=%.1f px",
-        bbox_center.x, bbox_center.y, img_center.x, img_center.y, dist);
+                  "px2: bbox_center=(%.1f, %.1f) img_center=(%.1f, %.1f) dist=%.1f px",
+                  bbox_center.x, bbox_center.y, img_center.x, img_center.y, dist);
 
       saveThirdsOverlayIfNeeded(frame, box, frame_id, "detect_thirds_");
 
@@ -372,12 +362,11 @@ void OnnxInferenceNode::runPipelineLoop()
 
 } // namespace onnx_inference
 
-int main(int argc, char * argv[])
-{
+int main(int argc, char* argv[]) {
   rclcpp::init(argc, argv);
   try {
     auto px3_node = std::make_shared<px3_embedded::Px3ServoNode>(
-      rclcpp::NodeOptions().use_global_arguments(false));
+        rclcpp::NodeOptions().use_global_arguments(false));
     auto px2_node = std::make_shared<onnx_inference::OnnxInferenceNode>();
 
     rclcpp::executors::MultiThreadedExecutor exec(rclcpp::ExecutorOptions(), 4);

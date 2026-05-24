@@ -2,37 +2,65 @@ name: cpp-ci
 
 on:
   push:
-    branches: [main, stable, eval/stable]
+    branches: [main, stable, eval/stable, day/pattern-A]
+    paths:
+      - "SeamlessTrack/src/**/*.cpp"
+      - "SeamlessTrack/src/**/*.cc"
+      - "SeamlessTrack/src/**/*.cxx"
+      - "SeamlessTrack/src/**/*.h"
+      - "SeamlessTrack/src/**/*.hh"
+      - "SeamlessTrack/src/**/*.hpp"
+      - "SeamlessTrack/src/**/*.hxx"
+      - ".clang-format"
+      - ".github/workflows/cpp-ci.yaml"
   pull_request:
-    branches: [main, stable, eval/stable]
+    branches: [main, stable, eval/stable, day/pattern-A]
+    paths:
+      - "SeamlessTrack/src/**/*.cpp"
+      - "SeamlessTrack/src/**/*.cc"
+      - "SeamlessTrack/src/**/*.cxx"
+      - "SeamlessTrack/src/**/*.h"
+      - "SeamlessTrack/src/**/*.hh"
+      - "SeamlessTrack/src/**/*.hpp"
+      - "SeamlessTrack/src/**/*.hxx"
+      - ".clang-format"
+      - ".github/workflows/cpp-ci.yaml"
+  workflow_dispatch:
+
+concurrency:
+  group: cpp-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  build_test_format:
-    runs-on: ubuntu-latest
+  clang-format:
+    name: clang-format
+    runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
 
-      - name: Install tools
+      - name: Install clang-format
+        shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build clang-format
+          sudo apt-get install -y clang-format
 
-      - name: Init submodules
-        run: git submodule update --init --recursive
-
-      - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build
-        run: cmake --build build -j
-
-      - name: Test
-        run: ctest --test-dir build --output-on-failure
-
-      - name: clang-format check
+      - name: Check tracked C and C++ formatting
+        shell: bash
         run: |
-          files=$(git ls-files '*.cpp' '*.cc' '*.cxx' '*.c' '*.hpp' '*.hh' '*.hxx' '*.h')
-          if [ -n "$files" ]; then
-            clang-format -i $files
-            git diff --exit-code
+          set -euo pipefail
+          mapfile -t files < <(
+            git ls-files SeamlessTrack/src |
+              grep -E '\.(c|cc|cpp|cxx|h|hh|hpp|hxx)$' || true
+          )
+
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No tracked C/C++ files found under SeamlessTrack/src."
+            exit 0
           fi
+
+          printf 'Checking %s C/C++ file(s) with clang-format.\n' "${#files[@]}"
+          clang-format --dry-run --Werror "${files[@]}"

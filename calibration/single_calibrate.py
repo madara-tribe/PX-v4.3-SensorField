@@ -25,9 +25,7 @@ def open_board():
         go_center()
         print(f"Connected to {COM_PORT} via Telemetrix, servo on D{SERVO_PIN}")
     except Exception as e:
-        messagebox.showerror(
-            "Connection Error", f"Could not open Telemetrix on {COM_PORT}:\n{e}"
-        )
+        messagebox.showerror("Connection Error", f"Could not open Telemetrix on {COM_PORT}:\n{e}")
         board = None
 
 
@@ -92,13 +90,9 @@ slider.pack(fill="x", padx=16, pady=(10, 8))
 btn_row = tk.Frame(root)
 btn_row.pack(fill="x", padx=16, pady=(0, 8))
 
-tk.Button(btn_row, text="◀ -1°", command=lambda: nudge(-1.0), width=8).pack(
-    side="left", padx=4
-)
+tk.Button(btn_row, text="◀ -1°", command=lambda: nudge(-1.0), width=8).pack(side="left", padx=4)
 tk.Button(btn_row, text="Center", command=go_center, width=8).pack(side="left", padx=4)
-tk.Button(btn_row, text="+1° ▶", command=lambda: nudge(+1.0), width=8).pack(
-    side="left", padx=4
-)
+tk.Button(btn_row, text="+1° ▶", command=lambda: nudge(+1.0), width=8).pack(side="left", padx=4)
 
 root.protocol("WM_DELETE_WINDOW", on_close)
 

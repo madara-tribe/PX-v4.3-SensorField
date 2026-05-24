@@ -13,9 +13,9 @@ import ast
 import re
 import sys
 from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Mapping, Sequence
 
 DEFAULT_LAUNCH_PATH = Path("SeamlessTrack/src/px3_launch/launch/px3_system_launch.py")
 DEFAULT_CPP_SOURCES: dict[str, tuple[Path, ...]] = {
@@ -149,7 +149,9 @@ def _line_number(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
 
 
-def extract_cpp_parameters(node: str, paths: Sequence[Path]) -> tuple[dict[str, CppParameter], list[Issue]]:
+def extract_cpp_parameters(
+    node: str, paths: Sequence[Path]
+) -> tuple[dict[str, CppParameter], list[Issue]]:
     parameters: dict[str, CppParameter] = {}
     issues: list[Issue] = []
     for path in paths:
@@ -227,7 +229,7 @@ def extract_launch_contract(path: Path) -> tuple[dict[str, LaunchArgument], list
         for block in parameters_node.elts:
             if not isinstance(block, ast.Dict):
                 continue
-            for key_node, value_node in zip(block.keys, block.values):
+            for key_node, value_node in zip(block.keys, block.values, strict=True):
                 key, _ = _ast_literal(key_node)
                 if not isinstance(key, str):
                     continue
@@ -445,7 +447,9 @@ def render_markdown(result: ContractResult) -> str:
     ]
     for node, parameters in sorted(result.cpp_parameters.items()):
         routed = sum(1 for binding in result.launch_bindings if binding.node == node)
-        rows.append((f"Node `{node}`", "ℹ️", f"C++ declared={len(parameters)}, launch routed={routed}"))
+        rows.append(
+            (f"Node `{node}`", "ℹ️", f"C++ declared={len(parameters)}, launch routed={routed}")
+        )
 
     lines = [
         "## PX Parameter Contract Check",
@@ -459,13 +463,25 @@ def render_markdown(result: ContractResult) -> str:
         lines.append(f"| {check} | {check_status} | {detail} |")
 
     if result.allowed_embedded_routes:
-        lines.extend(["", "### Allowed embedded parameter routes", "", "| Host node | Embedded node | Allowed parameter names |", "|---|---|---|"])
-        for (host_node, embedded_node), parameters in sorted(result.allowed_embedded_routes.items()):
+        lines.extend(
+            [
+                "",
+                "### Allowed embedded parameter routes",
+                "",
+                "| Host node | Embedded node | Allowed parameter names |",
+                "|---|---|---|",
+            ]
+        )
+        for (host_node, embedded_node), parameters in sorted(
+            result.allowed_embedded_routes.items()
+        ):
             names = ", ".join(f"`{name}`" for name in sorted(parameters))
             lines.append(f"| `{host_node}` | `{embedded_node}` | {names} |")
 
     if result.issues:
-        lines.extend(["", "### Issues / Notes", "", "| Code | Severity | Detail |", "|---|---:|---|"])
+        lines.extend(
+            ["", "### Issues / Notes", "", "| Code | Severity | Detail |", "|---|---:|---|"]
+        )
         for issue in result.issues:
             icon = "❌" if issue.severity == "error" else ("ℹ️" if issue.severity == "info" else "⚠️")
             lines.append(f"| `{issue.code}` | {icon} | {issue.message} |")
@@ -514,7 +530,9 @@ def _parse_embedded_route_arg(value: str) -> tuple[tuple[str, str], set[str]]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo-root", type=Path, default=Path("."), help="Repository root directory.")
+    parser.add_argument(
+        "--repo-root", type=Path, default=Path("."), help="Repository root directory."
+    )
     parser.add_argument("--launch-file", type=Path, default=DEFAULT_LAUNCH_PATH)
     parser.add_argument(
         "--cpp-node",

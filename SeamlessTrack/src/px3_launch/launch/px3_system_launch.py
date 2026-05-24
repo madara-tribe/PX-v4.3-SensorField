@@ -19,9 +19,9 @@ def generate_launch_description():
     arg_watch_w = DeclareLaunchArgument("watch_width", default_value="320")
     arg_watch_h = DeclareLaunchArgument("watch_height", default_value="240")
     arg_watch_f = DeclareLaunchArgument("watch_fps", default_value="10.0")
-    arg_active_w = DeclareLaunchArgument("active_width",  default_value="1920")
+    arg_active_w = DeclareLaunchArgument("active_width", default_value="1920")
     arg_active_h = DeclareLaunchArgument("active_height", default_value="1080")
-    arg_active_f = DeclareLaunchArgument("active_fps",    default_value="30.0")
+    arg_active_f = DeclareLaunchArgument("active_fps", default_value="30.0")
     arg_diff_th = DeclareLaunchArgument("motion_diff_thresh", default_value="25")
     arg_ratio_th = DeclareLaunchArgument("motion_ratio_thresh", default_value="0.01")
     arg_min_fr = DeclareLaunchArgument("motion_min_frames", default_value="2")
@@ -36,7 +36,7 @@ def generate_launch_description():
     arg_ymax = DeclareLaunchArgument("ymax", default_value="90.0")
     arg_ymin = DeclareLaunchArgument("ymin", default_value="20.0")
 
-    arg_x_center_deg = DeclareLaunchArgument("x_center_deg", default_value="90.0") 
+    arg_x_center_deg = DeclareLaunchArgument("x_center_deg", default_value="90.0")
     arg_y_center_deg = DeclareLaunchArgument("y_center_deg", default_value="90.0")
     # embedded px3 params (passed to px2 executable)
     arg_serial = DeclareLaunchArgument("serial_port", default_value="/dev/ttyACM0")
@@ -54,9 +54,7 @@ def generate_launch_description():
                 "lost_max_frames": ParameterValue(
                     LaunchConfiguration("lost_max_frames"), value_type=int
                 ),
-                "save_frames": ParameterValue(
-                    LaunchConfiguration("save_frames"), value_type=bool
-                ),
+                "save_frames": ParameterValue(LaunchConfiguration("save_frames"), value_type=bool),
                 "preprocess_enable": ParameterValue(
                     LaunchConfiguration("preprocess_enable"), value_type=bool
                 ),
@@ -71,21 +69,15 @@ def generate_launch_description():
                     LaunchConfiguration("y_center_deg"), value_type=float
                 ),
                 "serial_port": LaunchConfiguration("serial_port"),
-                "baudrate": ParameterValue(
-                    LaunchConfiguration("baudrate"), value_type=int
+                "baudrate": ParameterValue(LaunchConfiguration("baudrate"), value_type=int),
+                "watch_width": ParameterValue(LaunchConfiguration("watch_width"), value_type=int),
+                "watch_height": ParameterValue(LaunchConfiguration("watch_height"), value_type=int),
+                "watch_fps": ParameterValue(LaunchConfiguration("watch_fps"), value_type=float),
+                "active_width": ParameterValue(LaunchConfiguration("active_width"), value_type=int),
+                "active_height": ParameterValue(
+                    LaunchConfiguration("active_height"), value_type=int
                 ),
-                "watch_width": ParameterValue(
-                    LaunchConfiguration("watch_width"), value_type=int
-                ),
-                "watch_height": ParameterValue(
-                    LaunchConfiguration("watch_height"), value_type=int
-                ),
-                "watch_fps": ParameterValue(
-                    LaunchConfiguration("watch_fps"), value_type=float
-                ),
-                "active_width":  ParameterValue(LaunchConfiguration("active_width"),  value_type=int),
-                "active_height": ParameterValue(LaunchConfiguration("active_height"), value_type=int),
-                "active_fps":    ParameterValue(LaunchConfiguration("active_fps"),    value_type=float),
+                "active_fps": ParameterValue(LaunchConfiguration("active_fps"), value_type=float),
                 "motion_diff_thresh": ParameterValue(
                     LaunchConfiguration("motion_diff_thresh"), value_type=int
                 ),

@@ -31,14 +31,13 @@ class PxParameterContractTest(unittest.TestCase):
     def run_contract(self, launch: str, cpp_sources: dict[str, str], **kwargs):
         launch_path = self.write("system_launch.py", launch)
         sources = {
-            node: [self.write(f"{node}.cpp", content)]
-            for node, content in cpp_sources.items()
+            node: [self.write(f"{node}.cpp", content)] for node, content in cpp_sources.items()
         }
         return px_contract.analyze_contract(launch_path, sources, **kwargs)
 
     def test_aligned_contract_passes(self) -> None:
         result = self.run_contract(
-            '''
+            """
 from launch_ros.actions import Node
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
@@ -50,19 +49,21 @@ def generate_launch_description():
         "device_path": LaunchConfiguration("device_path"),
         "watch_width": LaunchConfiguration("watch_width"),
     }])
-''',
-            {"px2": '''
+""",
+            {
+                "px2": """
 void build() {
   declare_parameter<std::string>("device_path", "/dev/video0");
   declare_parameter<int>("watch_width", 320);
 }
-'''},
+"""
+            },
         )
         self.assertTrue(result.passed, px_contract.render_markdown(result))
 
     def test_alias_from_camera_path_to_device_path_is_resolved_by_binding(self) -> None:
         result = self.run_contract(
-            '''
+            """
 from launch_ros.actions import Node
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
@@ -70,14 +71,16 @@ from launch.substitutions import LaunchConfiguration
 def generate_launch_description():
     camera = DeclareLaunchArgument("camera_path", default_value="/dev/video0")
     node = Node(name="px2", parameters=[{"device_path": LaunchConfiguration("camera_path")}])
-''',
-            {"px2": 'void build() { declare_parameter<std::string>("device_path", "/dev/video0"); }'},
+""",
+            {
+                "px2": 'void build() { declare_parameter<std::string>("device_path", "/dev/video0"); }'
+            },
         )
         self.assertTrue(result.passed, px_contract.render_markdown(result))
 
     def test_missing_runtime_parameter_fails_count_and_coverage(self) -> None:
         result = self.run_contract(
-            '''
+            """
 from launch_ros.actions import Node
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
@@ -85,13 +88,15 @@ from launch.substitutions import LaunchConfiguration
 def generate_launch_description():
     width = DeclareLaunchArgument("watch_width", default_value="320")
     node = Node(name="px2", parameters=[{"watch_width": LaunchConfiguration("watch_width")}])
-''',
-            {"px2": '''
+""",
+            {
+                "px2": """
 void build() {
   declare_parameter<int>("watch_width", 320);
   declare_parameter<int>("active_width", 1920);
 }
-'''},
+"""
+            },
         )
         codes = {issue.code for issue in result.errors}
         self.assertIn("UNIQUE_PARAMETER_COUNT_MISMATCH", codes)
@@ -100,7 +105,7 @@ void build() {
 
     def test_parameter_routed_to_wrong_node_fails(self) -> None:
         result = self.run_contract(
-            '''
+            """
 from launch_ros.actions import Node
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
@@ -108,16 +113,15 @@ from launch.substitutions import LaunchConfiguration
 def generate_launch_description():
     serial = DeclareLaunchArgument("serial_port", default_value="/dev/ttyACM0")
     node = Node(name="px2", parameters=[{"serial_port": LaunchConfiguration("serial_port")}])
-''',
+""",
             {
-                "px2": 'void build() {}',
+                "px2": "void build() {}",
                 "px3": 'void build() { declare_parameter<std::string>("serial_port", "/dev/ttyACM0"); }',
             },
         )
         codes = {issue.code for issue in result.errors}
         self.assertIn("PARAMETER_ROUTED_TO_WRONG_NODE", codes)
         self.assertIn("PARAMETER_NOT_ROUTED_TO_OWNER", codes)
-
 
     def test_targeted_embedded_route_allows_serial_port_on_px2_for_px3(self) -> None:
         result = self.run_contract(
@@ -158,15 +162,16 @@ def generate_launch_description():
             },
             allow_embedded_routes={("px2", "px3"): {"y_center_deg"}},
         )
-        errors = [issue.message for issue in result.errors if issue.code == "DEFAULT_VALUE_MISMATCH"]
+        errors = [
+            issue.message for issue in result.errors if issue.code == "DEFAULT_VALUE_MISMATCH"
+        ]
         self.assertTrue(any("px3.y_center_deg" in message for message in errors))
         self.assertNotIn("PARAMETER_NOT_ROUTED_TO_OWNER", {issue.code for issue in result.errors})
-
 
     def test_default_mismatch_can_be_explicitly_allowed(self) -> None:
         launch_path = self.write(
             "system_launch.py",
-            '''
+            """
 from launch_ros.actions import Node
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
@@ -174,7 +179,7 @@ from launch.substitutions import LaunchConfiguration
 def generate_launch_description():
     angle = DeclareLaunchArgument("xmax", default_value="350.0")
     node = Node(name="px2", parameters=[{"xmax": LaunchConfiguration("xmax")}])
-''',
+""",
         )
         source = self.write("px2.cpp", 'void build() { declare_parameter<double>("xmax", 180.0); }')
         failed = px_contract.analyze_contract(launch_path, {"px2": [source]})
