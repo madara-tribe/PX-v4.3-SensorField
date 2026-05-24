@@ -28,13 +28,13 @@ class PxParameterContractTest(unittest.TestCase):
         path.write_text(content, encoding="utf-8")
         return path
 
-    def run_contract(self, launch: str, cpp_sources: dict[str, str]):
+    def run_contract(self, launch: str, cpp_sources: dict[str, str], **kwargs):
         launch_path = self.write("system_launch.py", launch)
         sources = {
             node: [self.write(f"{node}.cpp", content)]
             for node, content in cpp_sources.items()
         }
-        return px_contract.analyze_contract(launch_path, sources)
+        return px_contract.analyze_contract(launch_path, sources, **kwargs)
 
     def test_aligned_contract_passes(self) -> None:
         result = self.run_contract(
@@ -117,6 +117,51 @@ def generate_launch_description():
         codes = {issue.code for issue in result.errors}
         self.assertIn("PARAMETER_ROUTED_TO_WRONG_NODE", codes)
         self.assertIn("PARAMETER_NOT_ROUTED_TO_OWNER", codes)
+
+
+    def test_targeted_embedded_route_allows_serial_port_on_px2_for_px3(self) -> None:
+        result = self.run_contract(
+            """
+from launch_ros.actions import Node
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
+
+def generate_launch_description():
+    serial = DeclareLaunchArgument("serial_port", default_value="/dev/ttyACM0")
+    node = Node(name="px2", parameters=[{"serial_port": LaunchConfiguration("serial_port")}])
+""",
+            {
+                "px2": "void build() {}",
+                "px3": 'void build() { declare_parameter<std::string>("serial_port", "/dev/ttyACM0"); }',
+            },
+            allow_embedded_routes={("px2", "px3"): {"serial_port"}},
+        )
+        codes = {issue.code for issue in result.errors}
+        self.assertNotIn("PARAMETER_ROUTED_TO_WRONG_NODE", codes)
+        self.assertNotIn("PARAMETER_NOT_ROUTED_TO_OWNER", codes)
+        self.assertTrue(result.passed, px_contract.render_markdown(result))
+
+    def test_targeted_embedded_route_still_checks_px3_default_value(self) -> None:
+        result = self.run_contract(
+            """
+from launch_ros.actions import Node
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
+
+def generate_launch_description():
+    center = DeclareLaunchArgument("y_center_deg", default_value="90.0")
+    node = Node(name="px2", parameters=[{"y_center_deg": LaunchConfiguration("y_center_deg")}])
+""",
+            {
+                "px2": 'void build() { declare_parameter<double>("y_center_deg", 90.0); }',
+                "px3": 'void build() { declare_parameter<double>("y_center_deg", 60.0); }',
+            },
+            allow_embedded_routes={("px2", "px3"): {"y_center_deg"}},
+        )
+        errors = [issue.message for issue in result.errors if issue.code == "DEFAULT_VALUE_MISMATCH"]
+        self.assertTrue(any("px3.y_center_deg" in message for message in errors))
+        self.assertNotIn("PARAMETER_NOT_ROUTED_TO_OWNER", {issue.code for issue in result.errors})
+
 
     def test_default_mismatch_can_be_explicitly_allowed(self) -> None:
         launch_path = self.write(

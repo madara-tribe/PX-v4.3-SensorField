@@ -84,6 +84,7 @@ class ContractResult:
     cpp_parameters: dict[str, dict[str, CppParameter]] = field(default_factory=dict)
     issues: list[Issue] = field(default_factory=list)
     ignored_launch_arguments: set[str] = field(default_factory=set)
+    allowed_embedded_routes: dict[tuple[str, str], set[str]] = field(default_factory=dict)
 
     @property
     def errors(self) -> list[Issue]:
@@ -259,13 +260,19 @@ def analyze_contract(
     *,
     ignored_launch_arguments: Iterable[str] = DEFAULT_IGNORED_LAUNCH_ARGUMENTS,
     allow_default_overrides: Iterable[str] = (),
+    allow_embedded_routes: Mapping[tuple[str, str], Iterable[str]] | None = None,
 ) -> ContractResult:
     ignored = set(ignored_launch_arguments)
     allowed_overrides = set(allow_default_overrides)
+    embedded_routes = {
+        route: set(parameter_names)
+        for route, parameter_names in (allow_embedded_routes or {}).items()
+    }
     result = ContractResult(
         launch_path=launch_path,
         cpp_sources={node: list(paths) for node, paths in cpp_sources.items()},
         ignored_launch_arguments=ignored,
+        allowed_embedded_routes=embedded_routes,
     )
     result.launch_arguments, result.launch_bindings = extract_launch_contract(launch_path)
 
@@ -334,18 +341,54 @@ def analyze_contract(
             )
         )
 
+    def embedded_binding_for_owner(
+        owner_node: str, parameter: str
+    ) -> tuple[str, LaunchBinding] | None:
+        """Resolve a launch binding routed through a host for one embedded node."""
+        for (host_node, embedded_node), allowed_parameters in embedded_routes.items():
+            if embedded_node != owner_node or parameter not in allowed_parameters:
+                continue
+            host_binding = binding_by_node.get(host_node, {}).get(parameter)
+            if host_binding is not None:
+                return host_node, host_binding
+        return None
+
+    def embedded_owner_for_host_binding(host_node: str, parameter: str) -> str | None:
+        """Return the allowed embedded owner for an otherwise wrong-node binding."""
+        for (configured_host, embedded_node), allowed_parameters in embedded_routes.items():
+            if configured_host != host_node or parameter not in allowed_parameters:
+                continue
+            if parameter in result.cpp_parameters.get(embedded_node, {}):
+                return embedded_node
+        return None
+
+    reported_embedded_routes: set[tuple[str, str, str]] = set()
     for node, declared in result.cpp_parameters.items():
         routed = binding_by_node.get(node, {})
         for name, cpp_param in declared.items():
             binding = routed.get(name)
             if binding is None:
-                result.issues.append(
-                    Issue(
-                        "PARAMETER_NOT_ROUTED_TO_OWNER",
-                        f"`{node}.{name}` is declared in C++ but launch does not configure it on node `{node}`.",
+                delegated = embedded_binding_for_owner(node, name)
+                if delegated is None:
+                    result.issues.append(
+                        Issue(
+                            "PARAMETER_NOT_ROUTED_TO_OWNER",
+                            f"`{node}.{name}` is declared in C++ but launch does not configure it on node `{node}`.",
+                        )
                     )
-                )
-                continue
+                    continue
+                host_node, binding = delegated
+                route_key = (host_node, node, name)
+                if route_key not in reported_embedded_routes:
+                    result.issues.append(
+                        Issue(
+                            "ALLOWED_EMBEDDED_PARAMETER_ROUTE",
+                            f"Launch route `{host_node}.{name}` is accepted for embedded C++ node "
+                            f"`{node}` by explicit CI configuration.",
+                            severity="info",
+                        )
+                    )
+                    reported_embedded_routes.add(route_key)
             key = f"{node}.{name}"
             if key not in allowed_overrides and binding.launch_default != cpp_param.default:
                 result.issues.append(
@@ -357,6 +400,9 @@ def analyze_contract(
                     )
                 )
         for name in sorted(set(routed) - set(declared)):
+            embedded_owner = embedded_owner_for_host_binding(node, name)
+            if embedded_owner is not None:
+                continue
             result.issues.append(
                 Issue(
                     "PARAMETER_ROUTED_TO_WRONG_NODE",
@@ -412,10 +458,16 @@ def render_markdown(result: ContractResult) -> str:
     for check, check_status, detail in rows:
         lines.append(f"| {check} | {check_status} | {detail} |")
 
+    if result.allowed_embedded_routes:
+        lines.extend(["", "### Allowed embedded parameter routes", "", "| Host node | Embedded node | Allowed parameter names |", "|---|---|---|"])
+        for (host_node, embedded_node), parameters in sorted(result.allowed_embedded_routes.items()):
+            names = ", ".join(f"`{name}`" for name in sorted(parameters))
+            lines.append(f"| `{host_node}` | `{embedded_node}` | {names} |")
+
     if result.issues:
-        lines.extend(["", "### Issues", "", "| Code | Severity | Detail |", "|---|---:|---|"])
+        lines.extend(["", "### Issues / Notes", "", "| Code | Severity | Detail |", "|---|---:|---|"])
         for issue in result.issues:
-            icon = "❌" if issue.severity == "error" else "⚠️"
+            icon = "❌" if issue.severity == "error" else ("ℹ️" if issue.severity == "info" else "⚠️")
             lines.append(f"| `{issue.code}` | {icon} | {issue.message} |")
     else:
         lines.extend(["", "No parameter-contract inconsistencies were detected."])
@@ -445,6 +497,21 @@ def _parse_cpp_node_arg(value: str, root: Path) -> tuple[str, list[Path]]:
     return node.strip(), paths
 
 
+def _parse_embedded_route_arg(value: str) -> tuple[tuple[str, str], set[str]]:
+    if "=" not in value or ":" not in value.split("=", 1)[0]:
+        raise argparse.ArgumentTypeError(
+            "--allow-embedded-route must be formatted as HOST:EMBEDDED=PARAM[,PARAM...]"
+        )
+    nodes_text, parameters_text = value.split("=", 1)
+    host_node, embedded_node = (part.strip() for part in nodes_text.split(":", 1))
+    parameters = {part.strip() for part in parameters_text.split(",") if part.strip()}
+    if not host_node or not embedded_node or not parameters:
+        raise argparse.ArgumentTypeError(
+            "--allow-embedded-route must include host node, embedded node, and parameter names"
+        )
+    return (host_node, embedded_node), parameters
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", type=Path, default=Path("."), help="Repository root directory.")
@@ -469,6 +536,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         metavar="NODE.PARAMETER",
         help="Permit an intentional launch/C++ default difference for one routed parameter.",
     )
+    parser.add_argument(
+        "--allow-embedded-route",
+        action="append",
+        default=[],
+        metavar="HOST:EMBEDDED=PARAM[,PARAM...]",
+        help=(
+            "Permit selected parameters for an embedded node to be configured on its host node; "
+            "default-value checking still applies to the embedded declaration."
+        ),
+    )
     parser.add_argument("--report", type=Path, help="Write a Markdown report to this path.")
     args = parser.parse_args(argv)
 
@@ -485,6 +562,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             for node, paths in DEFAULT_CPP_SOURCES.items()
         }
     ignored = DEFAULT_IGNORED_LAUNCH_ARGUMENTS | set(args.ignore_launch_argument)
+    embedded_routes: dict[tuple[str, str], set[str]] = {}
+    for value in args.allow_embedded_route:
+        try:
+            route, parameter_names = _parse_embedded_route_arg(value)
+        except argparse.ArgumentTypeError as exc:
+            parser.error(str(exc))
+        embedded_routes.setdefault(route, set()).update(parameter_names)
 
     try:
         result = analyze_contract(
@@ -492,6 +576,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             cpp_sources,
             ignored_launch_arguments=ignored,
             allow_default_overrides=args.allow_default_override,
+            allow_embedded_routes=embedded_routes,
         )
     except ContractParseError as exc:
         print(f"PX parameter contract check failed to parse inputs: {exc}", file=sys.stderr)
