@@ -77,7 +77,7 @@ void TelemetrixSerial::shutdown()
   } catch (...) {
   }
 
-  stop_drain_thread();
+  stop_read_loop();
 
   if (fd_ >= 0) {
     ::close(fd_);
@@ -146,10 +146,10 @@ void TelemetrixSerial::send_command(const std::vector<uint8_t>& cmd_without_len)
   write_all(pkt.data(), pkt.size());
 }
 
-void TelemetrixSerial::stop_drain_thread()
+void TelemetrixSerial::stop_read_loop()
 {
-  draining_.store(false);
-  if (drain_thread_.joinable()) drain_thread_.join();
+  read_running_.store(false);
+  if (read_thread_.joinable()) read_thread_.join();
 }
 
 Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions& options)
@@ -159,15 +159,19 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions& options)
   const auto baud = declare_parameter<int>("baudrate", 115200);
   x_center_deg_   = declare_parameter<double>("x_center_deg", 90.0);
   y_center_deg_   = declare_parameter<double>("y_center_deg", 60.0);
-  double x_plus_min = 544;
-  double x_plus_max = 2400;
-  double y_plus_min = 544;
-  double y_plus_max = 2400;
+
+  // サーボパルス幅（マイクロ秒）: MG996R の動作範囲に合わせて設定
+  const uint16_t x_pulse_min = 544;
+  const uint16_t x_pulse_max = 2400;
+  const uint16_t y_pulse_min = 544;
+  const uint16_t y_pulse_max = 2400;
+
   bool init_ok = false;
 
   try {
     board_ = std::make_unique<TelemetrixSerial>(port, baud);
 
+    // Arduino のリセット完了を待つ
     std::this_thread::sleep_for(std::chrono::seconds(4));
 
     board_->servo_detach(static_cast<uint8_t>(SERVO_X_PIN));
@@ -175,12 +179,12 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions& options)
     board_->servo_detach(static_cast<uint8_t>(SERVO_Y_PIN));
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
 
-    board_->servo_attach(static_cast<uint8_t>(SERVO_X_PIN), x_plus_min, x_plus_max);
+    board_->servo_attach(static_cast<uint8_t>(SERVO_X_PIN), x_pulse_min, x_pulse_max);
     board_->servo_write(static_cast<uint8_t>(SERVO_X_PIN), static_cast<int>(x_center_deg_));
     RCLCPP_INFO(get_logger(), "x_center_deg=%.3f was sent", x_center_deg_);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
 
-    board_->servo_attach(static_cast<uint8_t>(SERVO_Y_PIN), y_plus_min, y_plus_max);
+    board_->servo_attach(static_cast<uint8_t>(SERVO_Y_PIN), y_pulse_min, y_pulse_max);
     board_->servo_write(static_cast<uint8_t>(SERVO_Y_PIN), static_cast<int>(y_center_deg_));
     RCLCPP_INFO(get_logger(), "y_center_deg=%.3f was sent", y_center_deg_);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
@@ -191,9 +195,9 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions& options)
     RCLCPP_ERROR(get_logger(), "px3: serial init failed: %s", e.what());
   }
 
+  // 初期化結果を transient_local で publish（px2 の起動タイミングに依存しない）
   auto ready_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
   ready_pub_ = create_publisher<std_msgs::msg::Bool>("px3_ready", ready_qos);
-
   std_msgs::msg::Bool ready_msg;
   ready_msg.data = init_ok;
   ready_pub_->publish(ready_msg);
@@ -202,8 +206,7 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions& options)
 
   sub_ = create_subscription<custom_msgs::msg::AbsResult>(
     "inference", 10,
-    std::bind(&Px3ServoNode::on_angle, this, std::placeholders::_1)
-  );
+    std::bind(&Px3ServoNode::on_angle, this, std::placeholders::_1));
 }
 
 Px3ServoNode::~Px3ServoNode()

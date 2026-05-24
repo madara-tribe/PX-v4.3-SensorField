@@ -22,34 +22,32 @@ OnnxInferenceNode::OnnxInferenceNode()
 : Node("px2")
 {
   // -------------------- parameters --------------------
-  device_path          = declare_parameter<std::string>("device_path", "/dev/video0");
+  device_path         = declare_parameter<std::string>("device_path", "/dev/video0");
 
-  watch_width_         = declare_parameter<int>   ("watch_width",  320);
-  watch_height_        = declare_parameter<int>   ("watch_height", 240);
-  watch_fps_           = declare_parameter<double>("watch_fps",    2.0);
+  watch_width_        = declare_parameter<int>   ("watch_width",  320);
+  watch_height_       = declare_parameter<int>   ("watch_height", 240);
+  watch_fps_          = declare_parameter<double>("watch_fps",    10.0);
 
-  active_width_        = declare_parameter<int>   ("active_width",  1920);
-  active_height_       = declare_parameter<int>   ("active_height", 1080);
-  active_fps_          = declare_parameter<double>("active_fps",    30.0);
+  active_width_       = declare_parameter<int>   ("active_width",  1920);
+  active_height_      = declare_parameter<int>   ("active_height", 1080);
+  const double active_fps = declare_parameter<double>("active_fps", 30.0);
 
-  motion_diff_thresh_  = declare_parameter<int>   ("motion_diff_thresh",  25);
-  motion_ratio_thresh_ = declare_parameter<double>("motion_ratio_thresh", 0.01);
-  motion_min_frames_   = declare_parameter<int>   ("motion_min_frames",   2);
+  motion_diff_thresh_ = declare_parameter<int>   ("motion_diff_thresh",  25);
+  motion_ratio_thresh_= declare_parameter<double>("motion_ratio_thresh", 0.01);
+  motion_min_frames_  = declare_parameter<int>   ("motion_min_frames",   2);
 
-  lost_max_frames_     = declare_parameter<int>("lost_max_frames", 15);
+  lost_max_frames_    = declare_parameter<int> ("lost_max_frames",    15);
+  save_frames_        = declare_parameter<bool>("save_frames",        false);
+  preproc_enable_     = declare_parameter<bool>("preprocess_enable",  true);
 
-  save_frames_         = declare_parameter<bool>("save_frames", false);
+  x_max_              = declare_parameter<double>("xmax",        180.0);
+  x_min_              = declare_parameter<double>("xmin",          0.0);
+  y_max_              = declare_parameter<double>("ymax",         90.0);
+  y_min_              = declare_parameter<double>("ymin",         20.0);
+  x_center_deg_       = declare_parameter<double>("x_center_deg",  90.0);
+  y_center_deg_       = declare_parameter<double>("y_center_deg",  60.0);
 
-  preproc_enable_      = declare_parameter<bool>("preprocess_enable", true);
-
-  x_max_               = declare_parameter<double>("xmax",        180.0);
-  x_min_               = declare_parameter<double>("xmin",          0.0);
-  y_max_               = declare_parameter<double>("ymax",         90.0);
-  y_min_               = declare_parameter<double>("ymin",         20.0);
-  x_center_deg_        = declare_parameter<double>("x_center_deg",  90.0);
-  y_center_deg_        = declare_parameter<double>("y_center_deg",  90.0);
-
-  // -------------------- axis controller --------------------
+  // -------------------- axis controllers --------------------
   yaw_axis_.Kp           = kp_yaw_;
   yaw_axis_.Kd           = kd_yaw_;
   yaw_axis_.max_step_deg = MAX_STEP;
@@ -68,7 +66,7 @@ OnnxInferenceNode::OnnxInferenceNode()
   pitch_axis_.validate("pitch_axis");
   pitch_axis_.reset(0.0);
 
-  // -------------------- publishers/subscribers --------------------
+  // -------------------- publishers / subscribers --------------------
   {
     rclcpp::QoS qos(10);
     qos.reliable().durability_volatile();
@@ -76,64 +74,32 @@ OnnxInferenceNode::OnnxInferenceNode()
   }
 
   {
+    // /px_wakeup: transient_local で自己 subscribe し、wakeup_requested_ フラグを管理する
     auto qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
     wakeup_pub_ = create_publisher<std_msgs::msg::Bool>("px_wakeup", qos);
-
-    // -------------------------------------------------------
-    // [変更] wakeup_sub_
-    //   Before: ラムダで直接記述
-    //     [this](const std_msgs::msg::Bool::SharedPtr msg) {
-    //       if (msg->data) wakeup_requested_.store(true);
-    //     }
-    //   After: メンバ関数 onWakeupReceived() に分離
-    //          std::bind で this を束縛して渡す
-    // -------------------------------------------------------
     wakeup_sub_ = create_subscription<std_msgs::msg::Bool>(
       "px_wakeup", qos,
-      std::bind(&OnnxInferenceNode::onWakeupReceived, this,
-                std::placeholders::_1));
-
+      std::bind(&OnnxInferenceNode::onWakeupReceived, this, std::placeholders::_1));
     publishWakeup(false);
   }
 
-  // -------------------------------------------------------
-  // [変更] px3_ack_sub_
-  //   Before: ラムダで直接記述
-  //     [this](std_msgs::msg::Bool::ConstSharedPtr m) {
-  //       if (!m->data) return;
-  //       { std::lock_guard<std::mutex> lk(ack_mtx_); ack_ready_ = true; }
-  //       ack_cv_.notify_one();
-  //     }
-  //   After: メンバ関数 onPx3AckReceived() に分離
-  //          std::bind で this を束縛して渡す
-  // -------------------------------------------------------
-  ack_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
-  rclcpp::SubscriptionOptions opts;
-  opts.callback_group = ack_group_;
-  px3_ack_sub_ = create_subscription<std_msgs::msg::Bool>(
-      "px3_ack", rclcpp::QoS(10),
-      std::bind(&OnnxInferenceNode::onPx3AckReceived, this,
-                std::placeholders::_1),
-      opts);
-
-  // -------------------------------------------------------
-  // [変更] px3_ready_sub_
-  //   Before: ラムダで直接記述
-  //     [this](const std_msgs::msg::Bool::SharedPtr msg){
-  //       if (msg->data) {
-  //         px3_ready_ = true;
-  //         RCLCPP_INFO(get_logger(), "px2: received px3_ready=True");
-  //       }
-  //     }
-  //   After: メンバ関数 onPx3ReadyReceived() に分離
-  //          std::bind で this を束縛して渡す
-  // -------------------------------------------------------
   {
+    // /px3_ack: Reentrant group で runPipelineLoop スレッドと並行して受信する
+    ack_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
+    rclcpp::SubscriptionOptions opts;
+    opts.callback_group = ack_group_;
+    px3_ack_sub_ = create_subscription<std_msgs::msg::Bool>(
+      "px3_ack", rclcpp::QoS(10),
+      std::bind(&OnnxInferenceNode::onPx3AckReceived, this, std::placeholders::_1),
+      opts);
+  }
+
+  {
+    // /px3_ready: transient_local で px2 の起動タイミングに依存せず受信する
     auto ready_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
     px3_ready_sub_ = create_subscription<std_msgs::msg::Bool>(
       "px3_ready", ready_qos,
-      std::bind(&OnnxInferenceNode::onPx3ReadyReceived, this,
-                std::placeholders::_1));
+      std::bind(&OnnxInferenceNode::onPx3ReadyReceived, this, std::placeholders::_1));
   }
 
   // -------------------- camera --------------------
@@ -143,8 +109,8 @@ OnnxInferenceNode::OnnxInferenceNode()
     RCLCPP_ERROR(get_logger(), "Failed to open camera: %s", device_path.c_str());
     throw std::runtime_error("camera open failed");
   }
-
-  applyCameraSettings(watch_width_, watch_height_, watch_fps_);
+  // カメラは起動時に1回だけ初期化する。モード遷移中は解像度を変更しない。
+  vision::capture::applyCameraSettingsToCap(cap_, get_logger(), active_width_, active_height_, active_fps);
   mode_ = Mode::WATCH;
 
   // -------------------- calibration + model --------------------
@@ -161,60 +127,14 @@ OnnxInferenceNode::OnnxInferenceNode()
   timer_ = create_wall_timer(50ms, std::bind(&OnnxInferenceNode::callbackInference, this));
 }
 
-// ============================================================
-//  [追加] onWakeupReceived()
-//
-//  役割:
-//    watch_node が PIR 検知後に publish する
-//    /px_wakeup=true を受け取り、wakeup_requested_ フラグを立てる
-//
-//  呼ばれるタイミング:
-//    watch_node.cpp の publish_wakeup(true) が実行されたとき
-//    (on_pir_state() 内で全条件通過後)
-//
-//  処理:
-//    msg->data が true のとき wakeup_requested_.store(true)
-//    false のときは何もしない
-//    (false = enterWatchMode からの通知。runPipelineLoop 側では
-//     exchange(false) で読み取るため、ここでは true のみ処理)
-//
-//  フラグの使われ方:
-//    runPipelineLoop() の WATCH mode ループ内で
-//    ext_wakeup = wakeup_requested_.exchange(false) として読み取られ
-//    px3_ready_==true と AND を取って enterDetectTrackMode() を呼ぶ
-//
-//  変更前との対応:
-//    ラムダ内の以下のコードがそのままここに移動
-//      if (msg->data) wakeup_requested_.store(true);
-// ============================================================
+// /px_wakeup=true を受信したとき wakeup_requested_ フラグを立てる。
+// runPipelineLoop() の WATCH ループが exchange(false) で読み取り、DETECT 遷移のトリガーとなる。
 void OnnxInferenceNode::onWakeupReceived(const std_msgs::msg::Bool::SharedPtr msg)
 {
   if (msg->data) wakeup_requested_.store(true);
 }
 
-// ============================================================
-//  [追加] onPx3AckReceived()
-//
-//  役割:
-//    px3 が servo_write を完了したあとに publish する
-//    /px3_ack=true を受け取り、publishState() の
-//    wait_for_ack_ms() ブロックを解除する
-//
-//  呼ばれるタイミング:
-//    px3_servo_node.cpp の on_angle() が
-//    ack_pub_->publish(Bool{true}) を実行したとき
-//
-//  処理:
-//    1. msg->data が false なら無視（念のため）
-//    2. ack_mtx_ をロックして ack_ready_ = true
-//    3. ack_cv_.notify_one() で wait_for_ack_ms() を解除
-//
-//  変更前との対応:
-//    ラムダ内の以下のコードがそのままここに移動
-//      if (!m->data) return;
-//      { std::lock_guard<std::mutex> lk(ack_mtx_); ack_ready_ = true; }
-//      ack_cv_.notify_one();
-// ============================================================
+// /px3_ack=true を受信したとき ack_ready_ をセットし、wait_for_ack_ms() の待機を解除する。
 void OnnxInferenceNode::onPx3AckReceived(std_msgs::msg::Bool::ConstSharedPtr msg)
 {
   if (!msg->data) return;
@@ -225,31 +145,8 @@ void OnnxInferenceNode::onPx3AckReceived(std_msgs::msg::Bool::ConstSharedPtr msg
   ack_cv_.notify_one();
 }
 
-// ============================================================
-//  [追加] onPx3ReadyReceived()
-//
-//  役割:
-//    px3 の初期化完了通知 /px3_ready=true を受け取り
-//    px3_ready_ フラグを true にする
-//    このフラグが true になるまで runPipelineLoop() は
-//    DETECT mode に遷移しない
-//
-//  呼ばれるタイミング:
-//    px3_servo_node.cpp の constructor で
-//    ready_pub_->publish(Bool{true}) が実行されたとき
-//    (transient_local のため px2 の起動タイミングに関わらず届く)
-//
-//  処理:
-//    1. msg->data が true のとき px3_ready_ = true
-//    2. ログを出力
-//
-//  変更前との対応:
-//    ラムダ内の以下のコードがそのままここに移動
-//      if (msg->data) {
-//        px3_ready_ = true;
-//        RCLCPP_INFO(get_logger(), "px2: received px3_ready=True");
-//      }
-// ============================================================
+// /px3_ready=true を受信したとき px3_ready_ フラグを立てる。
+// このフラグが立つまで DETECT モードへの遷移は抑制される。
 void OnnxInferenceNode::onPx3ReadyReceived(const std_msgs::msg::Bool::SharedPtr msg)
 {
   if (msg->data) {
@@ -258,15 +155,9 @@ void OnnxInferenceNode::onPx3ReadyReceived(const std_msgs::msg::Bool::SharedPtr 
   }
 }
 
-// ============================================================
-//  以下は変更なし
-// ============================================================
-
-bool OnnxInferenceNode::applyCameraSettings(int width, int height, double fps)
-{
-  return vision::capture::applyCameraSettingsToCap(cap_, get_logger(), width, height, fps);
-}
-
+// フレーム差分でモーションを検出する。
+// 入力フレームを watch_width_ x watch_height_ にリサイズして前フレームと比較し、
+// motion_min_frames_ 連続でモーション比率が閾値を超えたとき true を返す。
 bool OnnxInferenceNode::detectMotionByFrameDiff(const cv::Mat& frame_bgr)
 {
   cv::Mat gray;
@@ -310,7 +201,6 @@ void OnnxInferenceNode::enterWatchMode()
   motion_streak_ = 0;
   prev_watch_gray_.release();
 
-  applyCameraSettings(watch_width_, watch_height_, watch_fps_);
   publishWakeup(false);
   RCLCPP_INFO(get_logger(), "px2: enter WATCH mode");
 }
@@ -322,9 +212,7 @@ void OnnxInferenceNode::enterDetectTrackMode()
   yaw_axis_.reset(0.0);
   pitch_axis_.reset(0.0);
 
-  applyCameraSettings(active_width_, active_height_, active_fps_);
   publishWakeup(true);
-
   RCLCPP_INFO(get_logger(), "px2: enter DETECT+TRACK mode");
 }
 
@@ -335,10 +223,11 @@ bool OnnxInferenceNode::wait_for_ack_ms(int timeout_ms)
                           [this]{ return ack_ready_; });
 }
 
+// bbox 水平中心と画像中心のピクセル差からヨー誤差を計算し servo_x_deg_ を更新する。
 void OnnxInferenceNode::computeYawDeg(const cv::Rect2d& box)
 {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
-  target_x = active_width_ / 2.0;
+  const double target_x = active_width_ / 2.0;
   const cv::Point2f p_tgt((float)target_x, p_meas.y);
 
   const double yaw_rad = control::yawErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
@@ -348,11 +237,11 @@ void OnnxInferenceNode::computeYawDeg(const cv::Rect2d& box)
     yaw_rad, yaw_axis_.prev_err_deg, servo_x_deg_);
 }
 
+// bbox 垂直中心と目標高さ（active_height_ × kTargetYRatio）のピクセル差からピッチ誤差を計算し servo_y_deg_ を更新する。
 void OnnxInferenceNode::computePitchDeg(const cv::Rect2d& box)
 {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
   const double target_y_local = active_height_ * kTargetYRatio;
-  target_y = target_y_local;
   const cv::Point2f p_tgt(p_meas.x, (float)target_y_local);
 
   const double pitch_rad = control::pitchErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
@@ -376,6 +265,7 @@ void OnnxInferenceNode::publishState(float yaw_deg, float pitch_deg)
     RCLCPP_WARN(get_logger(), "px3 ACK timeout; continuing");
 }
 
+// save_frames_ が true のとき、bbox オーバーレイ画像を data/ ディレクトリに保存する。
 void OnnxInferenceNode::saveThirdsOverlayIfNeeded(const cv::Mat& frame,
                                                   const cv::Rect2d& roi_img,
                                                   int frame_id,
@@ -384,29 +274,23 @@ void OnnxInferenceNode::saveThirdsOverlayIfNeeded(const cv::Mat& frame,
   if (!save_frames_) return;
   if (roi_img.area() < kMinBoxArea) return;
 
-  // 検出された物体の中心座標を計算
-  const int center_x = static_cast<int>(roi_img.x + roi_img.width / 2);
+  const int center_x = static_cast<int>(roi_img.x + roi_img.width  / 2);
   const int center_y = static_cast<int>(roi_img.y + roi_img.height / 2);
 
   cv::Mat vis = frame.clone();
-
-  // 検出された物体の中心に十字マーカーを描画
   cv::drawMarker(vis, cv::Point(center_x, center_y), cv::Scalar(0, 0, 255),
                  cv::MARKER_CROSS, 30, 2, cv::LINE_AA);
-
-  // 検出された物体の中心を通る縦線と横線を描画
   cv::line(vis, cv::Point(center_x, 0), cv::Point(center_x, frame.rows),
            cv::Scalar(0, 255, 0), 1, cv::LINE_AA);
   cv::line(vis, cv::Point(0, center_y), cv::Point(frame.cols, center_y),
            cv::Scalar(0, 255, 0), 1, cv::LINE_AA);
-
-  // 検出された物体のバウンディングボックスを描画
   cv::rectangle(vis, roi_img, cv::Scalar(255, 0, 0), 2, cv::LINE_AA);
 
   const std::filesystem::path out =
     std::filesystem::path(pkg_path) / "data"
     / (name_prefix + std::to_string(frame_id) + ".png");
   cv::imwrite(out.string(), vis);
+  RCLCPP_INFO(get_logger(), "px2: saved image -> %s", out.string().c_str());
 }
 
 void OnnxInferenceNode::callbackInference()
@@ -426,6 +310,7 @@ void OnnxInferenceNode::runPipelineLoop()
   while (rclcpp::ok() && cap_.read(frame)) {
     if (frame.empty()) continue;
 
+    // ===== WATCH =====
     if (mode_ == Mode::WATCH) {
       const auto t0 = std::chrono::steady_clock::now();
 
@@ -436,9 +321,10 @@ void OnnxInferenceNode::runPipelineLoop()
         continue;
       }
 
-      const double fps    = (watch_fps_ > 0.0 ? watch_fps_ : 2.0);
-      const auto period   = std::chrono::duration<double>(1.0 / fps);
-      const auto dt       = std::chrono::steady_clock::now() - t0;
+      // カメラは active_fps で動作し続け、watch_fps_ レートでスロットリングする
+      const double fps  = (watch_fps_ > 0.0 ? watch_fps_ : 2.0);
+      const auto period = std::chrono::duration<double>(1.0 / fps);
+      const auto dt     = std::chrono::steady_clock::now() - t0;
       if (dt < period) std::this_thread::sleep_for(period - dt);
 
       ++frame_id;
@@ -458,6 +344,20 @@ void OnnxInferenceNode::runPipelineLoop()
       computeYawDeg(box);
       computePitchDeg(box);
       publishState(static_cast<float>(servo_x_deg_), static_cast<float>(servo_y_deg_));
+
+      // bbox 中心と画像中心のピクセル距離をログ出力
+      const cv::Point2f bbox_center(
+        static_cast<float>(box.x + box.width  / 2.0),
+        static_cast<float>(box.y + box.height / 2.0));
+      const cv::Point2f img_center(
+        static_cast<float>(active_width_  / 2.0),
+        static_cast<float>(active_height_ / 2.0));
+      const float dist = std::hypot(bbox_center.x - img_center.x,
+                                    bbox_center.y - img_center.y);
+      RCLCPP_INFO(get_logger(),
+        "px2: bbox_center=(%.1f, %.1f) img_center=(%.1f, %.1f) dist=%.1f px",
+        bbox_center.x, bbox_center.y, img_center.x, img_center.y, dist);
+
       saveThirdsOverlayIfNeeded(frame, box, frame_id, "detect_thirds_");
 
     } else {

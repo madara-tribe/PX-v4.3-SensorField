@@ -74,13 +74,14 @@ private:
   Mode mode_{Mode::WATCH};
 
   // Camera settings
+  // watch_*: WATCH モードでのフレーム差分処理に使用するダウンスケール解像度・レート
+  // active_*: カメラ初期化時に設定する解像度（モード遷移中は変更しない）
   int watch_width_   = 320;
   int watch_height_  = 240;
-  double watch_fps_  = 2.0;
+  double watch_fps_  = 10.0;
 
   int active_width_  = 1920;
   int active_height_ = 1080;
-  double active_fps_ = 30.0;
 
   // WATCH motion detection
   int motion_diff_thresh_     = 25;
@@ -110,8 +111,6 @@ private:
   int    lost_max_frames_ = 15;
   bool   save_frames_     = false;
   bool   preproc_enable_{false};
-  double target_x = -1.0;
-  double target_y = -1.0;
 
   static constexpr double kMinBoxArea   = 1.0;
   static constexpr double kTargetYRatio = 0.5;
@@ -127,28 +126,16 @@ private:
   void runPipelineLoop();
 
   // ===== Subscription callbacks =====
-  // [追加] wakeup_sub_ のコールバック関数
-  //   役割: watch_node から /px_wakeup=true を受信したとき
-  //         wakeup_requested_ フラグを true にする
-  //   呼ばれるタイミング: watch_node が PIR 検知後に publish したとき
-  //   フラグの使われ方: runPipelineLoop() の WATCH mode ループが
-  //                    exchange(false) で読み取り → DETECT mode 遷移
+  // /px_wakeup=true 受信 → wakeup_requested_ フラグを立てる
   void onWakeupReceived(const std_msgs::msg::Bool::SharedPtr msg);
 
-  // [追加] px3_ack_sub_ のコールバック関数
-  //   役割: px3 から /px3_ack=true を受信したとき
-  //         ack_ready_=true にして ack_cv_ を notify する
-  //   呼ばれるタイミング: px3 が servo_write 完了後に publish したとき
+  // /px3_ack=true 受信 → ack_ready_ をセットして wait_for_ack_ms() を解除する
   void onPx3AckReceived(std_msgs::msg::Bool::ConstSharedPtr msg);
 
-  // [追加] px3_ready_sub_ のコールバック関数
-  //   役割: px3 から /px3_ready=true を受信したとき
-  //         px3_ready_ フラグを true にする
-  //   呼ばれるタイミング: px3 初期化完了後に publish されたとき
+  // /px3_ready=true 受信 → px3_ready_ フラグを立てる（DETECT 遷移の許可）
   void onPx3ReadyReceived(const std_msgs::msg::Bool::SharedPtr msg);
 
   // ===== helpers =====
-  bool applyCameraSettings(int width, int height, double fps);
   bool detectMotionByFrameDiff(const cv::Mat& frame_bgr);
   void enterWatchMode();
   void enterDetectTrackMode();
