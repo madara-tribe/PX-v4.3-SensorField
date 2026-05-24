@@ -18,6 +18,7 @@ uv run python -m unittest discover \
   -p "test_*.py" \
   -v
 
+
 ## after modification do CI check by hand
 uv run ruff format --check calibration ci_checks SeamlessTrack/src/px3_launch
 uv run ruff check calibration ci_checks SeamlessTrack/src/px3_launch
