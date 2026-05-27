@@ -45,11 +45,11 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   y_center_deg_ = declare_parameter<double>("y_center_deg", 90.0);
 
   // PD controller gains and step limit — tunable via launch arguments
-  MAX_STEP   = declare_parameter<double>("max_step_deg", 3.0);
-  kp_yaw_    = declare_parameter<double>("kp_yaw",       0.3);
-  kd_yaw_    = declare_parameter<double>("kd_yaw",       0.2);
-  kp_pitch_  = declare_parameter<double>("kp_pitch",     0.3);
-  kd_pitch_  = declare_parameter<double>("kd_pitch",     0.2);
+  MAX_STEP = declare_parameter<double>("max_step_deg", 3.0);
+  kp_yaw_ = declare_parameter<double>("kp_yaw", 0.3);
+  kd_yaw_ = declare_parameter<double>("kd_yaw", 0.2);
+  kp_pitch_ = declare_parameter<double>("kp_pitch", 0.3);
+  kd_pitch_ = declare_parameter<double>("kd_pitch", 0.2);
 
   // -------------------- axis controllers --------------------
   yaw_axis_.Kp = kp_yaw_;
@@ -116,8 +116,9 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   // but caused misdetections and bbox instability due to CPU inference latency
   // (frame queue build-up at 30fps). Excluded from production.
   // Re-evaluate after Jetson + TensorRT migration. (2026-05-26)
-  vision::capture::applyCameraSettingsToCap(cap_, get_logger(), active_width_, active_height_, active_fps);
-  
+  vision::capture::applyCameraSettingsToCap(cap_, get_logger(), active_width_, active_height_,
+                                            active_fps);
+
   mode_ = Mode::WATCH;
 
   // -------------------- calibration + model --------------------
@@ -214,7 +215,7 @@ void OnnxInferenceNode::enterWatchMode() {
 void OnnxInferenceNode::enterDetectTrackMode() {
   mode_ = Mode::DETECT_TRACK;
   no_det_frames_ = 0;
-  first_detect_frame_ = true;   // 追加
+  first_detect_frame_ = true; // 追加
   yaw_axis_.reset(0.0);
   pitch_axis_.reset(0.0);
 
@@ -308,7 +309,7 @@ void OnnxInferenceNode::runPipelineLoop() {
 
   int frame_id = 0;
   cv::Mat frame;
-  auto t_prev = std::chrono::steady_clock::now();  // 追加
+  auto t_prev = std::chrono::steady_clock::now(); // 追加
 
   while (rclcpp::ok() && cap_.read(frame)) {
     if (frame.empty())
@@ -338,7 +339,7 @@ void OnnxInferenceNode::runPipelineLoop() {
 
     // ===== DETECT+TRACK =====
     const auto t_now = std::chrono::steady_clock::now();
-    const double dt  = std::chrono::duration<double>(t_now - t_prev).count();
+    const double dt = std::chrono::duration<double>(t_now - t_prev).count();
     t_prev = t_now;
 
     const cv::Size imsz = frame.size();
@@ -357,13 +358,13 @@ void OnnxInferenceNode::runPipelineLoop() {
       computeYawDeg(box, effective_dt);
       computePitchDeg(box, effective_dt);
       // 両軸ともdead zone内ならサーボコマンドを発行しない
-      const bool yaw_in_dead   = std::abs(yaw_axis_.prev_err_deg)   < kYawDeadZoneDeg;
+      const bool yaw_in_dead = std::abs(yaw_axis_.prev_err_deg) < kYawDeadZoneDeg;
       const bool pitch_in_dead = std::abs(pitch_axis_.prev_err_deg) < kPitchDeadZoneDeg;
       if (!yaw_in_dead || !pitch_in_dead) {
         publishState(static_cast<float>(servo_x_deg_), static_cast<float>(servo_y_deg_));
       }
 
-      //publishState(static_cast<float>(servo_x_deg_), static_cast<float>(servo_y_deg_));
+      // publishState(static_cast<float>(servo_x_deg_), static_cast<float>(servo_y_deg_));
 
       // bbox 中心と画像中心のピクセル距離をログ出力
       const cv::Point2f bbox_center(static_cast<float>(box.x + box.width / 2.0),

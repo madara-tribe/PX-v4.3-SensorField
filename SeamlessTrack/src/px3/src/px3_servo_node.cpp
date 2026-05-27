@@ -217,8 +217,7 @@ Px3ServoNode::~Px3ServoNode() {
   }
 }
 
-void Px3ServoNode::on_angle(const custom_msgs::msg::AbsResult::SharedPtr msg)
-{
+void Px3ServoNode::on_angle(const custom_msgs::msg::AbsResult::SharedPtr msg) {
   if (board_) {
     if (msg->x_angle != 0.0f) {
       board_->servo_write(static_cast<uint8_t>(SERVO_X_PIN), static_cast<int>(msg->x_angle));

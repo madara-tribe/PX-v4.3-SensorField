@@ -110,13 +110,13 @@ private:
   bool save_frames_ = false;
   bool preproc_enable_{false};
 
-  bool   first_detect_frame_{true};   // 追加：DETECT遷移直後の初回フレームフラグ
+  bool first_detect_frame_{true}; // 追加：DETECT遷移直後の初回フレームフラグ
   static constexpr double kMinBoxArea = 1.0;
   static constexpr double kTargetYRatio = 0.5;
   // SERVO_ARRIVAL_WAIT_MS (30ms, px3_servo_node.h) + ROS通信マージン (20ms)
   static constexpr int kAckTimeoutMs = 50;
-  static constexpr double kYawDeadZoneDeg  = 1.5;   // 追加
-  static constexpr double kPitchDeadZoneDeg= 1.5;   // 追加
+  static constexpr double kYawDeadZoneDeg = 1.5;   // 追加
+  static constexpr double kPitchDeadZoneDeg = 1.5; // 追加
   double MAX_STEP = 3.0;
   double kp_yaw_ = 0.2;
   double kd_yaw_ = 0.3;

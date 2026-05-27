@@ -63,9 +63,7 @@ struct AxisPdController {
     // dt == 0.0 はDETECT遷移直後の初回フレームを示す。
     // reset(0.0) で prev_err_deg=0 の状態でKdを適用すると
     // 実態と乖離した微分スパイクが発生するため、初回はP項のみ使用する。
-    const double d_term = (dt > 0.0)
-        ? Kd * (err_deg - prev_err_deg) / dt
-        : 0.0;
+    const double d_term = (dt > 0.0) ? Kd * (err_deg - prev_err_deg) / dt : 0.0;
 
     double delta_deg = Kp * err_deg + d_term;
     delta_deg = std::clamp(delta_deg, -max_step_deg, max_step_deg);
