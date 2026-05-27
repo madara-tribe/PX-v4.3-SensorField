@@ -22,6 +22,9 @@ namespace px3_embedded {
 inline constexpr int SERVO_X_PIN = 10;
 inline constexpr int SERVO_Y_PIN = 9;
 inline constexpr int PIR_PIN = 2; // SB612B OUT → Arduino D2
+// MG996R が目標角度に物理的に到達するまでの待機時間（ms）
+// kAckTimeoutMs (inference.h) はこの値 + ROS通信マージンに設定すること
+inline constexpr int SERVO_ARRIVAL_WAIT_MS = 30;
 
 // Telemetrix コマンド ID
 inline constexpr uint8_t CMD_SERVO_ATTACH = 7;

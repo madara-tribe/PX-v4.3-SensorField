@@ -217,7 +217,8 @@ Px3ServoNode::~Px3ServoNode() {
   }
 }
 
-void Px3ServoNode::on_angle(const custom_msgs::msg::AbsResult::SharedPtr msg) {
+void Px3ServoNode::on_angle(const custom_msgs::msg::AbsResult::SharedPtr msg)
+{
   if (board_) {
     if (msg->x_angle != 0.0f) {
       board_->servo_write(static_cast<uint8_t>(SERVO_X_PIN), static_cast<int>(msg->x_angle));
@@ -225,8 +226,9 @@ void Px3ServoNode::on_angle(const custom_msgs::msg::AbsResult::SharedPtr msg) {
     if (msg->y_angle != 0.0f) {
       board_->servo_write(static_cast<uint8_t>(SERVO_Y_PIN), static_cast<int>(msg->y_angle));
     }
+    // サーボが目標角度に到達するまで待機（SERVO_ARRIVAL_WAIT_MS = 30ms）
+    std::this_thread::sleep_for(std::chrono::milliseconds(SERVO_ARRIVAL_WAIT_MS));
   }
-
   std_msgs::msg::Bool ack;
   ack.data = true;
   ack_pub_->publish(ack);
