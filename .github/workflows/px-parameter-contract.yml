@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
     branches:
-      - "day/pattern-A"
+      - "day/pattern-B"
     paths:
       - "SeamlessTrack/src/px2/**"
       - "SeamlessTrack/src/px3/**"
