@@ -9,37 +9,37 @@ def generate_launch_description():
     color = SetEnvironmentVariable("RCUTILS_COLORIZED_OUTPUT", "1")
 
     # px2 (px3 is embedded inside px2 process)
-    arg_px2_pkg  = DeclareLaunchArgument("px2_pkg",  default_value="px2")
+    arg_px2_pkg = DeclareLaunchArgument("px2_pkg", default_value="px2")
     arg_px2_exec = DeclareLaunchArgument("px2_exec", default_value="px2")
 
     # [修正] watch_pkg: px_pir_cpp → px3
     # watch_node.cpp は px3 パッケージに移動済みのため
-    arg_watch_pkg  = DeclareLaunchArgument("watch_pkg",  default_value="px3")
+    arg_watch_pkg = DeclareLaunchArgument("watch_pkg", default_value="px3")
     arg_watch_exec = DeclareLaunchArgument("watch_exec", default_value="watch_node")
 
     # camera
     arg_camera = DeclareLaunchArgument("camera_path", default_value="/dev/video2")
 
     # px2 params
-    arg_watch_w     = DeclareLaunchArgument("watch_width",      default_value="320")
-    arg_watch_h     = DeclareLaunchArgument("watch_height",     default_value="240")
-    arg_watch_f     = DeclareLaunchArgument("watch_fps",        default_value="2.0")
-    arg_lost        = DeclareLaunchArgument("lost_max_frames",  default_value="15")
-    arg_save        = DeclareLaunchArgument("save_frames",      default_value="false")
-    arg_thirds      = DeclareLaunchArgument("thirds_target",    default_value="center")
-    arg_prepro_use  = DeclareLaunchArgument("preprocess_enable",default_value="true")
+    arg_watch_w = DeclareLaunchArgument("watch_width", default_value="320")
+    arg_watch_h = DeclareLaunchArgument("watch_height", default_value="240")
+    arg_watch_f = DeclareLaunchArgument("watch_fps", default_value="2.0")
+    arg_lost = DeclareLaunchArgument("lost_max_frames", default_value="15")
+    arg_save = DeclareLaunchArgument("save_frames", default_value="false")
+    arg_thirds = DeclareLaunchArgument("thirds_target", default_value="center")
+    arg_prepro_use = DeclareLaunchArgument("preprocess_enable", default_value="true")
 
-    arg_xmax        = DeclareLaunchArgument("xmax",             default_value="350.0")
-    arg_xmin        = DeclareLaunchArgument("xmin",             default_value="0.0")
-    arg_ymax        = DeclareLaunchArgument("ymax",             default_value="90.0")
-    arg_ymin        = DeclareLaunchArgument("ymin",             default_value="20.0")
+    arg_xmax = DeclareLaunchArgument("xmax", default_value="350.0")
+    arg_xmin = DeclareLaunchArgument("xmin", default_value="0.0")
+    arg_ymax = DeclareLaunchArgument("ymax", default_value="90.0")
+    arg_ymin = DeclareLaunchArgument("ymin", default_value="20.0")
 
-    arg_x_center_deg = DeclareLaunchArgument("x_center_deg",   default_value="90.0")
-    arg_y_center_deg = DeclareLaunchArgument("y_center_deg",   default_value="60.0")
+    arg_x_center_deg = DeclareLaunchArgument("x_center_deg", default_value="90.0")
+    arg_y_center_deg = DeclareLaunchArgument("y_center_deg", default_value="60.0")
 
     # embedded px3 params
-    arg_serial   = DeclareLaunchArgument("serial_port", default_value="/dev/ttyACM0")
-    arg_baudrate = DeclareLaunchArgument("baudrate",    default_value="115200")
+    arg_serial = DeclareLaunchArgument("serial_port", default_value="/dev/ttyACM0")
+    arg_baudrate = DeclareLaunchArgument("baudrate", default_value="115200")
 
     # watch_node params
     arg_pir_debounce = DeclareLaunchArgument("pir_debounce_ms", default_value="200")
@@ -59,9 +59,7 @@ def generate_launch_description():
                 "lost_max_frames": ParameterValue(
                     LaunchConfiguration("lost_max_frames"), value_type=int
                 ),
-                "save_frames": ParameterValue(
-                    LaunchConfiguration("save_frames"), value_type=bool
-                ),
+                "save_frames": ParameterValue(LaunchConfiguration("save_frames"), value_type=bool),
                 "thirds_target": LaunchConfiguration("thirds_target"),
                 "preprocess_enable": ParameterValue(
                     LaunchConfiguration("preprocess_enable"), value_type=bool
@@ -77,18 +75,10 @@ def generate_launch_description():
                     LaunchConfiguration("y_center_deg"), value_type=float
                 ),
                 "serial_port": LaunchConfiguration("serial_port"),
-                "baudrate": ParameterValue(
-                    LaunchConfiguration("baudrate"), value_type=int
-                ),
-                "watch_width": ParameterValue(
-                    LaunchConfiguration("watch_width"), value_type=int
-                ),
-                "watch_height": ParameterValue(
-                    LaunchConfiguration("watch_height"), value_type=int
-                ),
-                "watch_fps": ParameterValue(
-                    LaunchConfiguration("watch_fps"), value_type=float
-                ),
+                "baudrate": ParameterValue(LaunchConfiguration("baudrate"), value_type=int),
+                "watch_width": ParameterValue(LaunchConfiguration("watch_width"), value_type=int),
+                "watch_height": ParameterValue(LaunchConfiguration("watch_height"), value_type=int),
+                "watch_fps": ParameterValue(LaunchConfiguration("watch_fps"), value_type=float),
             }
         ],
     )

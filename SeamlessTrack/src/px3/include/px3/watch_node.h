@@ -29,11 +29,9 @@
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/bool.hpp"
 
-namespace px_watch
-{
+namespace px_watch {
 
-class WatchNode : public rclcpp::Node
-{
+class WatchNode : public rclcpp::Node {
 public:
   explicit WatchNode(const rclcpp::NodeOptions& options = rclcpp::NodeOptions());
   ~WatchNode() override = default;
@@ -62,11 +60,11 @@ private:
 
   // ---- State ----
   std::atomic<bool> px3_ready_{false};
-  std::atomic<bool> wakeup_sent_{false};   // 二重送信防止
+  std::atomic<bool> wakeup_sent_{false}; // 二重送信防止
 
   // ---- Params ----
-  int pir_debounce_ms_{200};   // 連続 PIR 検知に対するデバウンス (ms)
+  int pir_debounce_ms_{200}; // 連続 PIR 検知に対するデバウンス (ms)
   std::chrono::steady_clock::time_point last_wakeup_t_{};
 };
 
-}  // namespace px_watch
+} // namespace px_watch

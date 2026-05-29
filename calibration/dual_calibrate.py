@@ -23,13 +23,9 @@ def open_board():
         board.set_pin_mode_servo(SERVO_B_PIN)  # attach B
         time.sleep(0.5)
         go_center_both()
-        print(
-            f"Connected to {COM_PORT} via Telemetrix (A:D{SERVO_A_PIN}, B:D{SERVO_B_PIN})"
-        )
+        print(f"Connected to {COM_PORT} via Telemetrix (A:D{SERVO_A_PIN}, B:D{SERVO_B_PIN})")
     except Exception as e:
-        messagebox.showerror(
-            "Connection Error", f"Could not open Telemetrix on {COM_PORT}:\n{e}"
-        )
+        messagebox.showerror("Connection Error", f"Could not open Telemetrix on {COM_PORT}:\n{e}")
         board = None
 
 
@@ -137,15 +133,9 @@ sliderA.pack(fill="x", padx=8, pady=(6, 4))
 
 rowA = tk.Frame(frameA)
 rowA.pack(fill="x", padx=8, pady=(0, 6))
-tk.Button(rowA, text="◀ A -1°", command=lambda: nudge_A(-1), width=10).pack(
-    side="left", padx=4
-)
-tk.Button(rowA, text="A Center", command=go_center_A, width=10).pack(
-    side="left", padx=4
-)
-tk.Button(rowA, text="A +1° ▶", command=lambda: nudge_A(+1), width=10).pack(
-    side="left", padx=4
-)
+tk.Button(rowA, text="◀ A -1°", command=lambda: nudge_A(-1), width=10).pack(side="left", padx=4)
+tk.Button(rowA, text="A Center", command=go_center_A, width=10).pack(side="left", padx=4)
+tk.Button(rowA, text="A +1° ▶", command=lambda: nudge_A(+1), width=10).pack(side="left", padx=4)
 
 # Servo B
 frameB = tk.LabelFrame(root, text="Servo B (D10)")
@@ -165,22 +155,14 @@ sliderB.pack(fill="x", padx=8, pady=(6, 4))
 
 rowB = tk.Frame(frameB)
 rowB.pack(fill="x", padx=8, pady=(0, 6))
-tk.Button(rowB, text="◀ B -1°", command=lambda: nudge_B(-1), width=10).pack(
-    side="left", padx=4
-)
-tk.Button(rowB, text="B Center", command=go_center_B, width=10).pack(
-    side="left", padx=4
-)
-tk.Button(rowB, text="B +1° ▶", command=lambda: nudge_B(+1), width=10).pack(
-    side="left", padx=4
-)
+tk.Button(rowB, text="◀ B -1°", command=lambda: nudge_B(-1), width=10).pack(side="left", padx=4)
+tk.Button(rowB, text="B Center", command=go_center_B, width=10).pack(side="left", padx=4)
+tk.Button(rowB, text="B +1° ▶", command=lambda: nudge_B(+1), width=10).pack(side="left", padx=4)
 
 # Both
 rowBoth = tk.Frame(root)
 rowBoth.pack(fill="x", padx=16, pady=(2, 8))
-tk.Button(rowBoth, text="Center BOTH", command=go_center_both, width=12).pack(
-    side="left", padx=4
-)
+tk.Button(rowBoth, text="Center BOTH", command=go_center_both, width=12).pack(side="left", padx=4)
 
 root.protocol("WM_DELETE_WINDOW", on_close)
 

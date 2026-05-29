@@ -16,12 +16,9 @@
 
 using namespace std::chrono_literals;
 
-namespace px_watch
-{
+namespace px_watch {
 
-WatchNode::WatchNode(const rclcpp::NodeOptions& options)
-: Node("watch_node", options)
-{
+WatchNode::WatchNode(const rclcpp::NodeOptions& options) : Node("watch_node", options) {
   // ---- パラメータ ----
   pir_debounce_ms_ = declare_parameter<int>("pir_debounce_ms", 200);
 
@@ -37,23 +34,20 @@ WatchNode::WatchNode(const rclcpp::NodeOptions& options)
   // transient_local: px3 が先に起動済みでも受信できる
   auto ready_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
   px3_ready_sub_ = create_subscription<std_msgs::msg::Bool>(
-    "px3_ready", ready_qos,
-    std::bind(&WatchNode::on_px3_ready, this, std::placeholders::_1));
+      "px3_ready", ready_qos, std::bind(&WatchNode::on_px3_ready, this, std::placeholders::_1));
 
   // ---- /pir/state subscriber ----
   pir_sub_ = create_subscription<std_msgs::msg::Bool>(
-    "/pir/state", 10,
-    std::bind(&WatchNode::on_pir_state, this, std::placeholders::_1));
+      "/pir/state", 10, std::bind(&WatchNode::on_pir_state, this, std::placeholders::_1));
 
   // ---- /px_wakeup feedback subscriber ----
   // px2 が detect mode を終了して watch mode に戻ったとき false を publish する
   // それを受け取って wakeup_sent_ をリセットする
   wakeup_fb_sub_ = create_subscription<std_msgs::msg::Bool>(
-    "px_wakeup", wakeup_qos,
-    std::bind(&WatchNode::on_wakeup_feedback, this, std::placeholders::_1));
+      "px_wakeup", wakeup_qos,
+      std::bind(&WatchNode::on_wakeup_feedback, this, std::placeholders::_1));
 
-  RCLCPP_INFO(get_logger(),
-    "watch_node ready. pir_debounce_ms=%d", pir_debounce_ms_);
+  RCLCPP_INFO(get_logger(), "watch_node ready. pir_debounce_ms=%d", pir_debounce_ms_);
 }
 
 // ----------------------------------------------------------
@@ -61,8 +55,7 @@ WatchNode::WatchNode(const rclcpp::NodeOptions& options)
 //    px3 の初期化完了を受け取る。
 //    これが true になるまで PIR 検知があっても wakeup を送らない。
 // ----------------------------------------------------------
-void WatchNode::on_px3_ready(const std_msgs::msg::Bool::SharedPtr msg)
-{
+void WatchNode::on_px3_ready(const std_msgs::msg::Bool::SharedPtr msg) {
   if (msg->data) {
     px3_ready_.store(true);
     RCLCPP_INFO(get_logger(), "watch_node: px3_ready received → PIR monitoring active");
@@ -75,8 +68,7 @@ void WatchNode::on_px3_ready(const std_msgs::msg::Bool::SharedPtr msg)
 //    検知(true) かつ px3_ready かつ未送信 かつ デバウンス通過 → wakeup 送信
 //    解除(false) はログのみ（wakeup 解除は px2 からの feedback で行う）
 // ----------------------------------------------------------
-void WatchNode::on_pir_state(const std_msgs::msg::Bool::SharedPtr msg)
-{
+void WatchNode::on_pir_state(const std_msgs::msg::Bool::SharedPtr msg) {
   if (!msg->data) {
     // PIR 解除はログのみ（wakeup 解除は enterWatchMode 後の px2 → /px_wakeup=false で行う）
     RCLCPP_DEBUG(get_logger(), "watch_node: PIR cleared");
@@ -97,11 +89,11 @@ void WatchNode::on_pir_state(const std_msgs::msg::Bool::SharedPtr msg)
 
   // デバウンス: 前回 wakeup から debounce_ms_ 以内は無視
   const auto now = std::chrono::steady_clock::now();
-  const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-    now - last_wakeup_t_).count();
+  const auto elapsed_ms =
+      std::chrono::duration_cast<std::chrono::milliseconds>(now - last_wakeup_t_).count();
   if (elapsed_ms < pir_debounce_ms_) {
-    RCLCPP_DEBUG(get_logger(),
-      "watch_node: PIR debounce (%ldms < %dms)", elapsed_ms, pir_debounce_ms_);
+    RCLCPP_DEBUG(get_logger(), "watch_node: PIR debounce (%ldms < %dms)", elapsed_ms,
+                 pir_debounce_ms_);
     return;
   }
 
@@ -120,33 +112,30 @@ void WatchNode::on_pir_state(const std_msgs::msg::Bool::SharedPtr msg)
 //    wakeup_sent_ をリセットして次の PIR 検知を受け付ける。
 //    自分が true を publish したときは無視。
 // ----------------------------------------------------------
-void WatchNode::on_wakeup_feedback(const std_msgs::msg::Bool::SharedPtr msg)
-{
+void WatchNode::on_wakeup_feedback(const std_msgs::msg::Bool::SharedPtr msg) {
   if (!msg->data && wakeup_sent_.load()) {
     wakeup_sent_.store(false);
-    RCLCPP_INFO(get_logger(),
-      "watch_node: /px_wakeup=false received from px2 → state reset, PIR monitoring resumed");
+    RCLCPP_INFO(
+        get_logger(),
+        "watch_node: /px_wakeup=false received from px2 → state reset, PIR monitoring resumed");
   }
 }
 
 // ----------------------------------------------------------
 //  publish_wakeup
 // ----------------------------------------------------------
-void WatchNode::publish_wakeup(bool on)
-{
+void WatchNode::publish_wakeup(bool on) {
   std_msgs::msg::Bool msg;
   msg.data = on;
   wakeup_pub_->publish(msg);
 }
 
-}  // namespace px_watch
-
+} // namespace px_watch
 
 // ============================================================
 //  main
 // ============================================================
-int main(int argc, char* argv[])
-{
+int main(int argc, char* argv[]) {
   rclcpp::init(argc, argv);
   try {
     auto node = std::make_shared<px_watch::WatchNode>();

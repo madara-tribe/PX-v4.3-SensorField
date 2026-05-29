@@ -28,9 +28,7 @@ except serial.SerialException as e:
     # GUI が無い環境だと messagebox が失敗することがあるため print も残す
     print(f"Serial Error: Could not connect to {ARDUINO_PORT}: {e}")
     try:
-        messagebox.showerror(
-            "Serial Error", f"Could not connect to {ARDUINO_PORT}:\n{e}"
-        )
+        messagebox.showerror("Serial Error", f"Could not connect to {ARDUINO_PORT}:\n{e}")
     except Exception:
         pass
 
@@ -120,9 +118,7 @@ class BacklashTester:
         self.btn_start = tk.Button(
             btn_frm, text="Start Test (±step around center)", command=self.start
         )
-        self.btn_stop = tk.Button(
-            btn_frm, text="Stop", command=self.stop, state="disabled"
-        )
+        self.btn_stop = tk.Button(btn_frm, text="Stop", command=self.stop, state="disabled")
         self.btn_center = tk.Button(btn_frm, text="Go Center", command=self._go_center)
 
         self.btn_start.grid(row=0, column=0, padx=4)
