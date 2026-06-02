@@ -281,13 +281,13 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions& options) : Node("px3", opt
   const auto port = declare_parameter<std::string>("serial_port", "/dev/ttyACM0");
   const auto baud = declare_parameter<int>("baudrate", 115200);
   x_center_deg_ = declare_parameter<double>("x_center_deg", 90.0);
-  y_center_deg_ = declare_parameter<double>("y_center_deg", 60.0);
+  y_center_deg_ = declare_parameter<double>("y_center_deg", 90.0);
   const int pir_pin = declare_parameter<int>("pir_pin", PIR_PIN); // [追加]
 
-  const double x_plus_min = 544.0;
-  const double x_plus_max = 2400.0;
-  const double y_plus_min = 544.0;
-  const double y_plus_max = 2400.0;
+  const double x_plus_min = 544;
+  const double x_plus_max = 2400;
+  const double y_plus_min = 544;
+  const double y_plus_max = 2400;
   bool init_ok = false;
 
   // ----------------------------------------------------------

@@ -66,12 +66,12 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
       vision::thirds::parseThirdsTarget(declare_parameter<std::string>("thirds_target", "center"));
   preproc_enable_ = declare_parameter<bool>("preprocess_enable", true);
 
-  x_max_ = declare_parameter<double>("xmax", 180.0);
+  x_max_ = declare_parameter<double>("xmax", 350.0);
   x_min_ = declare_parameter<double>("xmin", 0.0);
   y_max_ = declare_parameter<double>("ymax", 90.0);
   y_min_ = declare_parameter<double>("ymin", 20.0);
   x_center_deg_ = declare_parameter<double>("x_center_deg", 90.0);
-  y_center_deg_ = declare_parameter<double>("y_center_deg", 60.0);
+  y_center_deg_ = declare_parameter<double>("y_center_deg", 90.0);
 
   // -------------------- axis controller --------------------
   yaw_axis_.Kp = kp_yaw_;

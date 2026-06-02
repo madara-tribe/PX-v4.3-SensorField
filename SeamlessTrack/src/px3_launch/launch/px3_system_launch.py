@@ -35,7 +35,7 @@ def generate_launch_description():
     arg_ymin = DeclareLaunchArgument("ymin", default_value="20.0")
 
     arg_x_center_deg = DeclareLaunchArgument("x_center_deg", default_value="90.0")
-    arg_y_center_deg = DeclareLaunchArgument("y_center_deg", default_value="60.0")
+    arg_y_center_deg = DeclareLaunchArgument("y_center_deg", default_value="90.0")
 
     # embedded px3 params
     arg_serial = DeclareLaunchArgument("serial_port", default_value="/dev/ttyACM0")
