@@ -27,8 +27,11 @@ def generate_launch_description():
     arg_lost = DeclareLaunchArgument("lost_max_frames", default_value="15")
     arg_save = DeclareLaunchArgument("save_frames", default_value="false")
     arg_prepro_use = DeclareLaunchArgument("preprocess_enable", default_value="true")
+    arg_active_w = DeclareLaunchArgument("active_width", default_value="1920")
+    arg_active_h = DeclareLaunchArgument("active_height", default_value="1080")
+    arg_active_f = DeclareLaunchArgument("active_fps", default_value="30.0")
 
-    arg_xmax = DeclareLaunchArgument("xmax", default_value="350.0")
+    arg_xmax = DeclareLaunchArgument("xmax", default_value="180.0")
     arg_xmin = DeclareLaunchArgument("xmin", default_value="0.0")
     arg_ymax = DeclareLaunchArgument("ymax", default_value="90.0")
     arg_ymin = DeclareLaunchArgument("ymin", default_value="20.0")
@@ -77,6 +80,15 @@ def generate_launch_description():
                 "watch_width": ParameterValue(LaunchConfiguration("watch_width"), value_type=int),
                 "watch_height": ParameterValue(LaunchConfiguration("watch_height"), value_type=int),
                 "watch_fps": ParameterValue(LaunchConfiguration("watch_fps"), value_type=float),
+                "active_width": ParameterValue(
+                    LaunchConfiguration("active_width"), value_type=int
+                ),
+                "active_height": ParameterValue(
+                    LaunchConfiguration("active_height"), value_type=int
+                ),
+                "active_fps": ParameterValue(
+                    LaunchConfiguration("active_fps"), value_type=float
+                ),
             }
         ],
     )
@@ -119,6 +131,9 @@ def generate_launch_description():
             arg_lost,
             arg_save,
             arg_prepro_use,
+            arg_active_w,
+            arg_active_h,
+            arg_active_f,
             arg_xmax,
             arg_xmin,
             arg_ymax,
