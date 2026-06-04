@@ -46,7 +46,6 @@
 #include "vision/bbox_geometry.hpp"
 #include "vision/camera_calibration.hpp"
 #include "vision/capture_settings.hpp"
-#include "vision/thirds_target.hpp"
 #include "yolo_inference.h"
 
 namespace onnx_inference {
@@ -131,10 +130,7 @@ private:
   // ===== Control params =====
   int lost_max_frames_ = 15;
   bool save_frames_ = false;
-  vision::thirds::ThirdsTarget thirds_target_ = vision::thirds::ThirdsTarget::CENTER;
   bool preproc_enable_{false};
-  double target_x = -1.0;
-  double target_y = -1.0;
 
   static constexpr double kMinBoxArea = 1.0;
   static constexpr double kTargetYRatio = 0.5;
@@ -162,8 +158,6 @@ private:
   void computeYawDeg(const cv::Rect2d& box);
   void computePitchDeg(const cv::Rect2d& box);
   void publishState(float yaw_deg, float pitch_deg);
-  void saveThirdsOverlayIfNeeded(const cv::Mat& frame, const cv::Rect2d& roi_img, int frame_id,
-                                 const std::string& name_prefix);
 };
 
 } // namespace onnx_inference

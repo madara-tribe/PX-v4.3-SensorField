@@ -62,8 +62,6 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   lost_max_frames_ = declare_parameter<int>("lost_max_frames", 15);
   save_frames_ = declare_parameter<bool>("save_frames", false);
 
-  thirds_target_ =
-      vision::thirds::parseThirdsTarget(declare_parameter<std::string>("thirds_target", "center"));
   preproc_enable_ = declare_parameter<bool>("preprocess_enable", true);
 
   x_max_ = declare_parameter<double>("xmax", 350.0);
@@ -211,8 +209,7 @@ bool OnnxInferenceNode::wait_for_ack_ms(int timeout_ms) {
 
 void OnnxInferenceNode::computeYawDeg(const cv::Rect2d& box) {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
-  target_x = vision::thirds::thirdsX(active_width_, thirds_target_, p_meas.x);
-  const cv::Point2f p_tgt((float)target_x, p_meas.y);
+  const cv::Point2f p_tgt(p_meas.x, p_meas.y);
 
   const double yaw_rad = control::yawErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
   servo_x_deg_ = yaw_axis_.updateFromErrorRad(yaw_rad);
@@ -224,7 +221,6 @@ void OnnxInferenceNode::computeYawDeg(const cv::Rect2d& box) {
 void OnnxInferenceNode::computePitchDeg(const cv::Rect2d& box) {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
   const double target_y_local = active_height_ * kTargetYRatio;
-  target_y = target_y_local;
   const cv::Point2f p_tgt(p_meas.x, (float)target_y_local);
 
   const double pitch_rad = control::pitchErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
@@ -257,16 +253,22 @@ void OnnxInferenceNode::saveThirdsOverlayIfNeeded(const cv::Mat& frame, const cv
   if (roi_img.area() < kMinBoxArea)
     return;
 
+  const int center_x = static_cast<int>(roi_img.x + roi_img.width / 2);
+  const int center_y = static_cast<int>(roi_img.y + roi_img.height / 2);
+
   cv::Mat vis = frame.clone();
-  vision::thirds::drawThirdsOverlayXY(
-      vis, (target_x >= 0 ? static_cast<int>(std::lround(target_x)) : -1),
-      (target_y >= 0 ? static_cast<int>(std::lround(target_y)) : -1), {0, 255, 255}, {0, 0, 255},
-      {255, 0, 255});
-  cv::rectangle(vis, roi_img, {0, 255, 0}, 2);
+  cv::drawMarker(vis, cv::Point(center_x, center_y), cv::Scalar(0, 0, 255), cv::MARKER_CROSS, 30, 2,
+                 cv::LINE_AA);
+  cv::line(vis, cv::Point(center_x, 0), cv::Point(center_x, frame.rows), cv::Scalar(0, 255, 0), 1,
+           cv::LINE_AA);
+  cv::line(vis, cv::Point(0, center_y), cv::Point(frame.cols, center_y), cv::Scalar(0, 255, 0), 1,
+           cv::LINE_AA);
+  cv::rectangle(vis, roi_img, cv::Scalar(255, 0, 0), 2, cv::LINE_AA);
 
   const std::filesystem::path out =
       std::filesystem::path(pkg_path) / "data" / (name_prefix + std::to_string(frame_id) + ".png");
   cv::imwrite(out.string(), vis);
+  RCLCPP_INFO(get_logger(), "px2: saved image -> %s", out.string().c_str());
 }
 
 void OnnxInferenceNode::callbackInference() {
