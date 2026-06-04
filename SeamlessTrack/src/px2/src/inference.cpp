@@ -209,7 +209,8 @@ bool OnnxInferenceNode::wait_for_ack_ms(int timeout_ms) {
 
 void OnnxInferenceNode::computeYawDeg(const cv::Rect2d& box) {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
-  const cv::Point2f p_tgt(p_meas.x, p_meas.y);
+  const double target_x = active_width_ / 2.0;
+  const cv::Point2f p_tgt((float)target_x, p_meas.y);
 
   const double yaw_rad = control::yawErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
   servo_x_deg_ = yaw_axis_.updateFromErrorRad(yaw_rad);
