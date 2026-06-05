@@ -45,11 +45,11 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
 
   watch_width_ = declare_parameter<int>("watch_width", 320);
   watch_height_ = declare_parameter<int>("watch_height", 240);
-  watch_fps_ = declare_parameter<double>("watch_fps", 2.0);
+  watch_fps_ = declare_parameter<double>("watch_fps", 10.0);
 
   active_width_ = declare_parameter<int>("active_width", 1920);
   active_height_ = declare_parameter<int>("active_height", 1080);
-  active_fps_ = declare_parameter<double>("active_fps", 30.0);
+  const double active_fps_ = declare_parameter<double>("active_fps", 30.0);
 
   // -------------------------------------------------------
   //  [削除] Pattern-A の frame diff パラメータ宣言:
@@ -144,7 +144,8 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
     throw std::runtime_error("camera open failed");
   }
 
-  applyCameraSettings(watch_width_, watch_height_, watch_fps_);
+  vision::capture::applyCameraSettingsToCap(cap_, get_logger(), active_width_, active_height_,
+                                            active_fps);
   mode_ = Mode::WATCH;
 
   // -------------------- calibration + model --------------------
@@ -160,10 +161,6 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   yolo_ = std::make_unique<YoloDetect>(pkg_path + std::string(ONNX_YOLO_PATH));
 
   timer_ = create_wall_timer(50ms, std::bind(&OnnxInferenceNode::callbackInference, this));
-}
-
-bool OnnxInferenceNode::applyCameraSettings(int width, int height, double fps) {
-  return vision::capture::applyCameraSettingsToCap(cap_, get_logger(), width, height, fps);
 }
 
 // -------------------------------------------------------
@@ -184,7 +181,7 @@ void OnnxInferenceNode::enterWatchMode() {
   mode_ = Mode::WATCH;
   no_det_frames_ = 0;
   wakeup_requested_.store(false); // ← 追加: ブロック前にクリア
-  applyCameraSettings(watch_width_, watch_height_, watch_fps_);
+  // applyCameraSettings() 呼び出しなし
   publishWakeup(false);
   RCLCPP_INFO(get_logger(), "px2: enter WATCH mode");
 }
@@ -196,9 +193,8 @@ void OnnxInferenceNode::enterDetectTrackMode() {
   yaw_axis_.reset(0.0);
   pitch_axis_.reset(0.0);
 
-  applyCameraSettings(active_width_, active_height_, active_fps_);
+  // applyCameraSettings()呼び出しなし
   publishWakeup(true); // 念のため（watch_node → px2 の wakeup は届いているが同期のため）
-
   RCLCPP_INFO(get_logger(), "px2: enter DETECT+TRACK mode");
 }
 

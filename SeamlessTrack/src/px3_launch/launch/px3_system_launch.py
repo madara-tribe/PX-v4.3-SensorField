@@ -23,7 +23,7 @@ def generate_launch_description():
     # px2 params
     arg_watch_w = DeclareLaunchArgument("watch_width", default_value="320")
     arg_watch_h = DeclareLaunchArgument("watch_height", default_value="240")
-    arg_watch_f = DeclareLaunchArgument("watch_fps", default_value="2.0")
+    arg_watch_f = DeclareLaunchArgument("watch_fps", default_value="10.0")
     arg_lost = DeclareLaunchArgument("lost_max_frames", default_value="15")
     arg_save = DeclareLaunchArgument("save_frames", default_value="false")
     arg_prepro_use = DeclareLaunchArgument("preprocess_enable", default_value="true")

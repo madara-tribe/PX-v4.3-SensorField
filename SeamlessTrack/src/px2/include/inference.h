@@ -93,11 +93,10 @@ private:
   // Camera settings
   int watch_width_ = 320;
   int watch_height_ = 240;
-  double watch_fps_ = 2.0;
+  double watch_fps_ = 10.0;
 
   int active_width_ = 1920;
   int active_height_ = 1080;
-  double active_fps_ = 30.0;
 
   // ---------------------------------------------------------------
   //  [削除] Pattern-A の frame diff メンバ
@@ -146,7 +145,6 @@ private:
   void runPipelineLoop();
 
   // helpers
-  bool applyCameraSettings(int width, int height, double fps);
 
   // [削除] bool detectMotionByFrameDiff(const cv::Mat& frame_bgr);
   //   Pattern-B では不要。wakeup_requested_ のみで遷移を判断。
