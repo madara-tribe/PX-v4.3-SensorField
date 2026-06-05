@@ -80,15 +80,11 @@ def generate_launch_description():
                 "watch_width": ParameterValue(LaunchConfiguration("watch_width"), value_type=int),
                 "watch_height": ParameterValue(LaunchConfiguration("watch_height"), value_type=int),
                 "watch_fps": ParameterValue(LaunchConfiguration("watch_fps"), value_type=float),
-                "active_width": ParameterValue(
-                    LaunchConfiguration("active_width"), value_type=int
-                ),
+                "active_width": ParameterValue(LaunchConfiguration("active_width"), value_type=int),
                 "active_height": ParameterValue(
                     LaunchConfiguration("active_height"), value_type=int
                 ),
-                "active_fps": ParameterValue(
-                    LaunchConfiguration("active_fps"), value_type=float
-                ),
+                "active_fps": ParameterValue(LaunchConfiguration("active_fps"), value_type=float),
             }
         ],
     )

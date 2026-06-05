@@ -60,7 +60,7 @@ static speed_t to_speed_t(int baudrate) {
 //  TelemetrixSerial
 // ============================================================
 
-TelemetrixSerial::TelemetrixSerial(const std::string& port, int baudrate)
+TelemetrixSerial::TelemetrixSerial(const std::string &port, int baudrate)
     : port_(port), baudrate_(baudrate) {
   open_port();
 }
@@ -181,7 +181,7 @@ void TelemetrixSerial::open_port() {
 // ------------------------------------------------------------
 //  write_all / send_command (Pattern-A と変更なし)
 // ------------------------------------------------------------
-void TelemetrixSerial::write_all(const uint8_t* data, size_t len) {
+void TelemetrixSerial::write_all(const uint8_t *data, size_t len) {
   size_t off = 0;
   while (off < len) {
     ssize_t n = ::write(fd_, data + off, len - off);
@@ -194,7 +194,7 @@ void TelemetrixSerial::write_all(const uint8_t* data, size_t len) {
   }
 }
 
-void TelemetrixSerial::send_command(const std::vector<uint8_t>& cmd_without_len) {
+void TelemetrixSerial::send_command(const std::vector<uint8_t> &cmd_without_len) {
   if (cmd_without_len.empty())
     throw std::runtime_error("Empty command");
   if (cmd_without_len.size() > 255)
@@ -250,7 +250,7 @@ void TelemetrixSerial::read_loop() {
 }
 
 // pir_watch_node.cpp の process_report / DIGITAL_REPORT 処理と同じ
-void TelemetrixSerial::process_report(const uint8_t* frame, uint8_t len) {
+void TelemetrixSerial::process_report(const uint8_t *frame, uint8_t len) {
   if (len < 1)
     return;
   const uint8_t report_type = frame[0];
@@ -277,7 +277,7 @@ void TelemetrixSerial::process_report(const uint8_t* frame, uint8_t len) {
 //  Px3ServoNode
 // ============================================================
 
-Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions& options) : Node("px3", options) {
+Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions &options) : Node("px3", options) {
   const auto port = declare_parameter<std::string>("serial_port", "/dev/ttyACM0");
   const auto baud = declare_parameter<int>("baudrate", 115200);
   x_center_deg_ = declare_parameter<double>("x_center_deg", 90.0);
@@ -333,7 +333,7 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions& options) : Node("px3", opt
     init_ok = true;
     RCLCPP_INFO(get_logger(), "px3: serial OK (servo + PIR)");
 
-  } catch (const std::exception& e) {
+  } catch (const std::exception &e) {
     RCLCPP_ERROR(get_logger(), "px3: serial init failed: %s", e.what());
   }
 

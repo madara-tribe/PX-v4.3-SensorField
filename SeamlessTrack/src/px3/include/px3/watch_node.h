@@ -33,7 +33,7 @@ namespace px_watch {
 
 class WatchNode : public rclcpp::Node {
 public:
-  explicit WatchNode(const rclcpp::NodeOptions& options = rclcpp::NodeOptions());
+  explicit WatchNode(const rclcpp::NodeOptions &options = rclcpp::NodeOptions());
   ~WatchNode() override = default;
 
 private:

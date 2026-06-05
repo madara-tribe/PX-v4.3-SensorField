@@ -30,7 +30,7 @@ struct AxisPdController {
   //              reset() / updateFromErrorRad() call.
   //              Throws std::invalid_argument if any parameter is ill-formed.
   // ---------------------------------------------------------------------------
-  void validate(const std::string& axis_name = "") const {
+  void validate(const std::string &axis_name = "") const {
     const std::string tag = axis_name.empty() ? "AxisPdController" : axis_name;
 
     if (Kp < 0.0)
@@ -77,16 +77,16 @@ struct AxisPdController {
 //  is already implied per-TU when the function is inline in a header).
 // ---------------------------------------------------------------------------
 
-inline double yawErrFromPixels(const cv::Point2f& pt_meas, const cv::Point2f& pt_tgt,
-                               const cv::Mat& K, const cv::Mat& D) {
+inline double yawErrFromPixels(const cv::Point2f &pt_meas, const cv::Point2f &pt_tgt,
+                               const cv::Mat &K, const cv::Mat &D) {
   std::vector<cv::Point2f> src{pt_meas, pt_tgt}, und;
   cv::undistortPoints(src, und, K, D, cv::noArray(), cv::noArray());
   const float dx = und[1].x - und[0].x; // positive = target is to the right
   return std::atan2(dx, 1.0);
 }
 
-inline double pitchErrFromPixels(const cv::Point2f& pt_meas, const cv::Point2f& pt_tgt,
-                                 const cv::Mat& K, const cv::Mat& D) {
+inline double pitchErrFromPixels(const cv::Point2f &pt_meas, const cv::Point2f &pt_tgt,
+                                 const cv::Mat &K, const cv::Mat &D) {
   std::vector<cv::Point2f> src{pt_meas, pt_tgt}, und;
   cv::undistortPoints(src, und, K, D, cv::noArray(), cv::noArray());
   const float dy = und[1].y - und[0].y; // positive = target is below

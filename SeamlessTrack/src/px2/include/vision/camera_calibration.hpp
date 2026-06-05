@@ -13,8 +13,8 @@ struct CameraCalib {
   bool loaded = false;
 };
 
-inline bool loadCalibrationFile(const std::string& yaml_path, int runtime_w, int runtime_h,
-                                CameraCalib& out) {
+inline bool loadCalibrationFile(const std::string &yaml_path, int runtime_w, int runtime_h,
+                                CameraCalib &out) {
   cv::FileStorage fs(yaml_path, cv::FileStorage::READ);
   if (!fs.isOpened())
     return false;

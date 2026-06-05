@@ -14,8 +14,8 @@ inline constexpr double kGammaAll = 2.0;
 inline constexpr bool kClaheAll = true;
 inline constexpr double kSharpAll = 0.1;
 
-inline void applyGlobalPreproc(const cv::Mat& src_bgr, double gamma, bool use_clahe,
-                               double sharp_amount, cv::Mat& dst_bgr) {
+inline void applyGlobalPreproc(const cv::Mat &src_bgr, double gamma, bool use_clahe,
+                               double sharp_amount, cv::Mat &dst_bgr) {
   if (src_bgr.empty() || src_bgr.type() != CV_8UC3)
     throw std::invalid_argument("applyGlobalPreproc: invalid input image");
 
