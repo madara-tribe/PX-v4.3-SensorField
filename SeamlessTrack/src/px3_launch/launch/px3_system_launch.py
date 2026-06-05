@@ -18,7 +18,7 @@ def generate_launch_description():
     arg_watch_exec = DeclareLaunchArgument("watch_exec", default_value="watch_node")
 
     # camera
-    arg_camera = DeclareLaunchArgument("camera_path", default_value="/dev/video2")
+    arg_camera = DeclareLaunchArgument("camera_path", default_value="/dev/video0")
 
     # px2 params
     arg_watch_w = DeclareLaunchArgument("watch_width", default_value="320")
