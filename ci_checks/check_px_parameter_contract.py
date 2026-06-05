@@ -27,8 +27,14 @@ DEFAULT_CPP_SOURCES: dict[str, tuple[Path, ...]] = {
         Path("SeamlessTrack/src/px3/src/px3_servo_node.cpp"),
         Path("SeamlessTrack/src/px3/include/px3/px3_servo_node.h"),
     ),
+    "watch_node": (
+        Path("SeamlessTrack/src/px3/src/watch_node.cpp"),
+        Path("SeamlessTrack/src/px3/include/px3/watch_node.h"),
+    ),
 }
-DEFAULT_IGNORED_LAUNCH_ARGUMENTS = frozenset({"px2_pkg", "px2_exec"})
+DEFAULT_IGNORED_LAUNCH_ARGUMENTS = frozenset(
+    {"px2_pkg", "px2_exec", "watch_pkg", "watch_exec"}
+)
 
 _CPP_PARAMETER_RE = re.compile(
     r"declare_parameter\s*<\s*(?P<cpp_type>[^>]+?)\s*>\s*"
@@ -149,6 +155,83 @@ def _line_number(text: str, offset: int) -> int:
     return text.count("\n", 0, offset) + 1
 
 
+def _strip_cpp_comments(text: str) -> str:
+    """Remove C++ comments while preserving strings and line numbers."""
+    result: list[str] = []
+    i = 0
+    in_string = False
+    in_char = False
+    in_line_comment = False
+    in_block_comment = False
+    escape = False
+
+    while i < len(text):
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < len(text) else ""
+
+        if in_line_comment:
+            if ch == "\n":
+                result.append(ch)
+                in_line_comment = False
+            else:
+                result.append(" ")
+            i += 1
+            continue
+
+        if in_block_comment:
+            if ch == "*" and nxt == "/":
+                result.extend("  ")
+                i += 2
+                in_block_comment = False
+            else:
+                result.append("\n" if ch == "\n" else " ")
+                i += 1
+            continue
+
+        if in_string:
+            result.append(ch)
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+            continue
+
+        if in_char:
+            result.append(ch)
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == "'":
+                in_char = False
+            i += 1
+            continue
+
+        if ch == "/" and nxt == "/":
+            result.extend("  ")
+            i += 2
+            in_line_comment = True
+            continue
+
+        if ch == "/" and nxt == "*":
+            result.extend("  ")
+            i += 2
+            in_block_comment = True
+            continue
+
+        if ch == '"':
+            in_string = True
+        elif ch == "'":
+            in_char = True
+        result.append(ch)
+        i += 1
+
+    return "".join(result)
+
+
 def extract_cpp_parameters(
     node: str, paths: Sequence[Path]
 ) -> tuple[dict[str, CppParameter], list[Issue]]:
@@ -158,7 +241,8 @@ def extract_cpp_parameters(
         if not path.exists():
             raise ContractParseError(f"C++ input file not found: {path}")
         text = path.read_text(encoding="utf-8", errors="replace")
-        for match in _CPP_PARAMETER_RE.finditer(text):
+        search_text = _strip_cpp_comments(text)
+        for match in _CPP_PARAMETER_RE.finditer(search_text):
             name = match.group("name")
             param = CppParameter(
                 node=node,
@@ -167,7 +251,7 @@ def extract_cpp_parameters(
                 default=_cpp_default(match.group("default")),
                 raw_default=match.group("default"),
                 path=path,
-                line=_line_number(text, match.start()),
+                line=_line_number(search_text, match.start()),
             )
             if name in parameters:
                 previous = parameters[name]

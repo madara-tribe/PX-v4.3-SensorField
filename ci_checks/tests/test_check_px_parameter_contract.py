@@ -191,6 +191,64 @@ def generate_launch_description():
         )
         self.assertTrue(permitted.passed, px_contract.render_markdown(permitted))
 
+    def test_cpp_parameters_inside_comments_are_ignored(self) -> None:
+        result = self.run_contract(
+            """
+from launch_ros.actions import Node
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
+
+def generate_launch_description():
+    width = DeclareLaunchArgument("watch_width", default_value="320")
+    node = Node(name="px2", parameters=[{"watch_width": LaunchConfiguration("watch_width")}])
+""",
+            {
+                "px2": """
+void build() {
+  // declare_parameter<int>("motion_diff_thresh", 25);
+  /*
+   declare_parameter<double>("motion_ratio_thresh", 0.01);
+  */
+  const char *url = "http://example.test/not_a_comment";
+  (void)url;
+  declare_parameter<int>("watch_width", 320);
+}
+"""
+            },
+        )
+        self.assertTrue(result.passed, px_contract.render_markdown(result))
+
+    def test_default_ignored_launch_arguments_include_watch_pkg_exec(self) -> None:
+        self.assertIn("watch_pkg", px_contract.DEFAULT_IGNORED_LAUNCH_ARGUMENTS)
+        self.assertIn("watch_exec", px_contract.DEFAULT_IGNORED_LAUNCH_ARGUMENTS)
+
+    def test_default_cpp_sources_include_watch_node(self) -> None:
+        self.assertIn("watch_node", px_contract.DEFAULT_CPP_SOURCES)
+
+    def test_watch_node_parameter_is_checked_when_source_is_registered(self) -> None:
+        result = self.run_contract(
+            """
+from launch_ros.actions import Node
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
+from launch_ros.parameter_descriptions import ParameterValue
+
+def generate_launch_description():
+    debounce = DeclareLaunchArgument("pir_debounce_ms", default_value="200")
+    node = Node(name="watch_node", parameters=[{
+        "pir_debounce_ms": ParameterValue(LaunchConfiguration("pir_debounce_ms"), value_type=int),
+    }])
+""",
+            {
+                "watch_node": """
+void build() {
+  declare_parameter<int>("pir_debounce_ms", 200);
+}
+"""
+            },
+        )
+        self.assertTrue(result.passed, px_contract.render_markdown(result))
+
 
 if __name__ == "__main__":
     unittest.main()
