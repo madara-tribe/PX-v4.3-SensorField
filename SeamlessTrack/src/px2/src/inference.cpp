@@ -145,7 +145,7 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   }
 
   vision::capture::applyCameraSettingsToCap(cap_, get_logger(), active_width_, active_height_,
-                                            active_fps);
+                                            active_fps_);
   mode_ = Mode::WATCH;
 
   // -------------------- calibration + model --------------------
