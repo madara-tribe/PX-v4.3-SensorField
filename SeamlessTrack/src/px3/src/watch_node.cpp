@@ -1,20 +1,13 @@
 // ============================================================
-//  watch_node.cpp  — Pattern-B 新規追加
-//
-//  pir_watch_node.cpp との違い:
-//    旧: シリアル / Telemetrix / PIR 処理をすべて自前で行う
-//    新: PIR 処理は px3 に委譲済み。
-//        /pir/state を受け取り /px_wakeup を送るだけ。
+//  watch_node.cpp  — WatchNode 実装
 //
 //  subscribe → publish のマッピング:
 //    /pir/state=true  + px3_ready=true  → /px_wakeup=true
-//    /pir/state=false (optional logging)
+//    /pir/state=false                   → DEBUG ログのみ
 //    /px_wakeup=false (from px2)        → wakeup_sent_ reset
 // ============================================================
 
 #include "px3/watch_node.h"
-
-using namespace std::chrono_literals;
 
 namespace px_watch {
 
@@ -50,11 +43,7 @@ WatchNode::WatchNode(const rclcpp::NodeOptions &options) : Node("watch_node", op
   RCLCPP_INFO(get_logger(), "watch_node ready. pir_debounce_ms=%d", pir_debounce_ms_);
 }
 
-// ----------------------------------------------------------
-//  on_px3_ready
-//    px3 の初期化完了を受け取る。
-//    これが true になるまで PIR 検知があっても wakeup を送らない。
-// ----------------------------------------------------------
+// px3 初期化完了を受け取る。true になるまで PIR 検知を無視する。
 void WatchNode::on_px3_ready(const std_msgs::msg::Bool::SharedPtr msg) {
   if (msg->data) {
     px3_ready_.store(true);
@@ -62,37 +51,32 @@ void WatchNode::on_px3_ready(const std_msgs::msg::Bool::SharedPtr msg) {
   }
 }
 
-// ----------------------------------------------------------
-//  on_pir_state
-//    PIR 検知 / 解除通知を受け取る。
-//    検知(true) かつ px3_ready かつ未送信 かつ デバウンス通過 → wakeup 送信
-//    解除(false) はログのみ（wakeup 解除は px2 からの feedback で行う）
-// ----------------------------------------------------------
+// PIR 検知(true): px3_ready・未送信・デバウンス通過の3条件を満たせば wakeup 送信。
+// PIR 解除(false): DEBUG ログのみ。wakeup リセットは px2 からの /px_wakeup=false で行う。
 void WatchNode::on_pir_state(const std_msgs::msg::Bool::SharedPtr msg) {
   if (!msg->data) {
-    // PIR 解除はログのみ（wakeup 解除は enterWatchMode 後の px2 → /px_wakeup=false で行う）
     RCLCPP_DEBUG(get_logger(), "watch_node: PIR cleared");
     return;
   }
 
-  // px3 が未 ready なら無視
+  // ガード1: px3 が未 ready なら無視
   if (!px3_ready_.load()) {
     RCLCPP_WARN(get_logger(), "watch_node: PIR detected but px3 not ready, ignoring");
     return;
   }
 
-  // wakeup 送信済みなら重複送信しない
+  // ガード2: wakeup 送信済みなら重複送信しない（px2 から false が来るまでブロック）
   if (wakeup_sent_.load()) {
     RCLCPP_DEBUG(get_logger(), "watch_node: PIR detected but wakeup already sent");
     return;
   }
 
-  // デバウンス: 前回 wakeup から debounce_ms_ 以内は無視
+  // ガード3: 前回 wakeup から pir_debounce_ms_ 以内は無視
   const auto now = std::chrono::steady_clock::now();
-  const auto elapsed_ms =
+  const int64_t elapsed_ms =
       std::chrono::duration_cast<std::chrono::milliseconds>(now - last_wakeup_t_).count();
-  if (elapsed_ms < pir_debounce_ms_) {
-    RCLCPP_DEBUG(get_logger(), "watch_node: PIR debounce (%ldms < %dms)", elapsed_ms,
+  if (elapsed_ms < static_cast<int64_t>(pir_debounce_ms_)) {
+    RCLCPP_DEBUG(get_logger(), "watch_node: PIR debounce (" PRId64 "ms < %dms)", elapsed_ms,
                  pir_debounce_ms_);
     return;
   }
@@ -105,13 +89,8 @@ void WatchNode::on_pir_state(const std_msgs::msg::Bool::SharedPtr msg) {
   RCLCPP_INFO(get_logger(), "watch_node: PIR detected → /px_wakeup = true");
 }
 
-// ----------------------------------------------------------
-//  on_wakeup_feedback
-//    /px_wakeup トピックは自分も subscribe している。
-//    px2 が enterWatchMode() で false を publish したら
-//    wakeup_sent_ をリセットして次の PIR 検知を受け付ける。
-//    自分が true を publish したときは無視。
-// ----------------------------------------------------------
+// /px_wakeup=false (from px2) を受け取り wakeup_sent_ をリセット。
+// 自ノードの true publish は条件 !msg->data で自動的に無視される。
 void WatchNode::on_wakeup_feedback(const std_msgs::msg::Bool::SharedPtr msg) {
   if (!msg->data && wakeup_sent_.load()) {
     wakeup_sent_.store(false);
@@ -121,9 +100,6 @@ void WatchNode::on_wakeup_feedback(const std_msgs::msg::Bool::SharedPtr msg) {
   }
 }
 
-// ----------------------------------------------------------
-//  publish_wakeup
-// ----------------------------------------------------------
 void WatchNode::publish_wakeup(bool on) {
   std_msgs::msg::Bool msg;
   msg.data = on;

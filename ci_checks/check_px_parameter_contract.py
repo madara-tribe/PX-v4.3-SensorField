@@ -32,9 +32,7 @@ DEFAULT_CPP_SOURCES: dict[str, tuple[Path, ...]] = {
         Path("SeamlessTrack/src/px3/include/px3/watch_node.h"),
     ),
 }
-DEFAULT_IGNORED_LAUNCH_ARGUMENTS = frozenset(
-    {"px2_pkg", "px2_exec", "watch_pkg", "watch_exec"}
-)
+DEFAULT_IGNORED_LAUNCH_ARGUMENTS = frozenset({"px2_pkg", "px2_exec", "watch_pkg", "watch_exec"})
 
 _CPP_PARAMETER_RE = re.compile(
     r"declare_parameter\s*<\s*(?P<cpp_type>[^>]+?)\s*>\s*"

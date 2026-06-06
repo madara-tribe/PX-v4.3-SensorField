@@ -1,18 +1,11 @@
 #pragma once
 
 // ============================================================
-//  watch_node.h  — Pattern-B 新規追加
+//  watch_node.h  — WatchNode
 //
-//  役割:
-//    /pir/state (from px3) を subscribe し、
-//    PIR 検知時に /px_wakeup = true を px2 へ publish する
-//    薄い仲介ノード。
-//
-//  設計方針:
-//    - シリアル / Telemetrix 処理は一切持たない（px3 に統合済み）
-//    - px3_ready を待ってから PIR 監視を有効化する
-//    - px2 から /px_wakeup = false が来たらステートをリセットする
-//    - ロジックを最小限に保ち、保守性を優先する
+//  /pir/state (from px3) を subscribe し、
+//  PIR 検知時に /px_wakeup=true を px2 へ publish する仲介ノード。
+//  シリアル / Telemetrix 処理は持たない。
 //
 //  Subscribe:
 //    /pir/state   std_msgs/Bool  (from px3)
@@ -64,6 +57,7 @@ private:
 
   // ---- Params ----
   int pir_debounce_ms_{200}; // 連続 PIR 検知に対するデバウンス (ms)
+  // {} 初期化により初回 PIR 検知は必ずデバウンスをpassする（意図的）
   std::chrono::steady_clock::time_point last_wakeup_t_{};
 };
 

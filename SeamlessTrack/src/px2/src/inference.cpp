@@ -1,23 +1,8 @@
 // ============================================================
-//  inference.cpp  — Pattern-B 対応版
+//  inference.cpp  — OnnxInferenceNode (px2) 実装
 //
-//  変更点 (Pattern-A → Pattern-B):
-//    [削除] detectMotionByFrameDiff() の実装
-//    [変更] runPipelineLoop() の WATCH mode ブロック
-//             Before: motion = detectMotionByFrameDiff(frame)
-//                     if (motion || ext_wakeup) → DETECT mode
-//             After:  ext_wakeup = wakeup_requested_.exchange(false)
-//                     if (ext_wakeup && px3_ready_) → DETECT mode
-//                     フレームは読み捨てのみ（低解像度・低 fps を維持）
-//    [削除] パラメータ宣言:
-//             motion_diff_thresh_, motion_ratio_thresh_, motion_min_frames_
-//
-//  Pattern-A から変更なし:
-//    - constructor の全パラメータ宣言（上記3つを除く）
-//    - enterWatchMode / enterDetectTrackMode
-//    - DETECT+TRACK ループ全体
-//    - publishState / computeYawDeg / computePitchDeg
-//    - saveThirdsOverlayIfNeeded
+//  WATCH モード : PIR wakeup を待機。フレームは読み捨て。
+//  DETECT_TRACK : YOLO 推論 → PD 制御 → /inference publish
 // ============================================================
 
 #include "inference.h"
@@ -51,18 +36,8 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   active_height_ = declare_parameter<int>("active_height", 1080);
   const double active_fps_ = declare_parameter<double>("active_fps", 30.0);
 
-  // -------------------------------------------------------
-  //  [削除] Pattern-A の frame diff パラメータ宣言:
-  //    motion_diff_thresh_  = declare_parameter<int>   ("motion_diff_thresh",  25);
-  //    motion_ratio_thresh_ = declare_parameter<double>("motion_ratio_thresh", 0.01);
-  //    motion_min_frames_   = declare_parameter<int>   ("motion_min_frames",   2);
-  //  Pattern-B では watch mode の遷移トリガーは PIR(/px_wakeup) のみ。
-  // -------------------------------------------------------
-
   lost_max_frames_ = declare_parameter<int>("lost_max_frames", 15);
   save_frames_ = declare_parameter<bool>("save_frames", false);
-
-  preproc_enable_ = declare_parameter<bool>("preprocess_enable", true);
 
   x_max_ = declare_parameter<double>("xmax", 180.0);
   x_min_ = declare_parameter<double>("xmin", 0.0);
@@ -163,38 +138,29 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   timer_ = create_wall_timer(50ms, std::bind(&OnnxInferenceNode::callbackInference, this));
 }
 
-// -------------------------------------------------------
-//  [削除] detectMotionByFrameDiff()
-//  Pattern-B では WATCH mode のトリガーは PIR のみ。
-//  この関数は inference.cpp に存在しない。
-// -------------------------------------------------------
-
 void OnnxInferenceNode::publishWakeup(bool on) {
   std_msgs::msg::Bool m;
   m.data = on;
   wakeup_pub_->publish(m);
 }
 
-// enterWatchMode: Pattern-A と変更なし
-// （frame diff 変数のリセットが不要になったので prev_watch_gray_ release も削除）
+// WATCHモードに遷移。wakeup_requested_ をクリアしてPIR待機状態に戻る。
 void OnnxInferenceNode::enterWatchMode() {
   mode_ = Mode::WATCH;
   no_det_frames_ = 0;
-  wakeup_requested_.store(false); // ← 追加: ブロック前にクリア
-  // applyCameraSettings() 呼び出しなし
+  wakeup_requested_.store(false); // 次のPIR検知まで誤トリガーを防ぐ
   publishWakeup(false);
   RCLCPP_INFO(get_logger(), "px2: enter WATCH mode");
 }
 
-// enterDetectTrackMode: Pattern-A と変更なし
+// DETECT_TRACKモードに遷移。PDコントローラーをリセットしwakeup状態をpublish。
 void OnnxInferenceNode::enterDetectTrackMode() {
   mode_ = Mode::DETECT_TRACK;
   no_det_frames_ = 0;
   yaw_axis_.reset(0.0);
   pitch_axis_.reset(0.0);
 
-  // applyCameraSettings()呼び出しなし
-  publishWakeup(true); // 念のため（watch_node → px2 の wakeup は届いているが同期のため）
+  publishWakeup(true); // watch_node へ検知中を通知（wakeup_sent_ リセット防止）
   RCLCPP_INFO(get_logger(), "px2: enter DETECT+TRACK mode");
 }
 
@@ -243,8 +209,8 @@ void OnnxInferenceNode::publishState(float yaw_deg, float pitch_deg) {
     RCLCPP_WARN(get_logger(), "px3 ACK timeout; continuing");
 }
 
-void OnnxInferenceNode::saveThirdsOverlayIfNeeded(const cv::Mat &frame, const cv::Rect2d &roi_img,
-                                                  int frame_id, const std::string &name_prefix) {
+void OnnxInferenceNode::saveFrameIfNeeded(const cv::Mat &frame, const cv::Rect2d &roi_img,
+                                          int frame_id, const std::string &name_prefix) {
   if (!save_frames_)
     return;
   if (roi_img.area() < kMinBoxArea)
@@ -275,23 +241,9 @@ void OnnxInferenceNode::callbackInference() {
   pipeline_thread_ = std::thread(&OnnxInferenceNode::runPipelineLoop, this);
 }
 
-// ============================================================
-//  runPipelineLoop — WATCH mode の変更点
-//
-//  Pattern-A:
-//    const bool motion     = detectMotionByFrameDiff(frame);
-//    const bool ext_wakeup = wakeup_requested_.exchange(false);
-//    if ((motion || ext_wakeup) && px3_ready_.load()) → DETECT mode
-//
-//  Pattern-B:
-//    const bool ext_wakeup = wakeup_requested_.exchange(false);
-//    if (ext_wakeup && px3_ready_.load()) → DETECT mode
-//    フレームは読み捨て。低 fps スリープで CPU を節約。
-//
-//  DETECT+TRACK mode: Pattern-A と完全に同じ。
-// ============================================================
+// WATCH / DETECT_TRACK のステートマシン本体。
 void OnnxInferenceNode::runPipelineLoop() {
-  RCLCPP_INFO(get_logger(), "[px2] Starting WATCH->DETECT+TRACK state machine (Pattern-B).");
+  RCLCPP_INFO(get_logger(), "[px2] pipeline start.");
 
   int frame_id = 0;
   cv::Mat frame;
@@ -306,10 +258,7 @@ void OnnxInferenceNode::runPipelineLoop() {
     if (mode_ == Mode::WATCH) {
       const auto t0 = std::chrono::steady_clock::now();
 
-      // -----------------------------------------------
-      //  [変更] Pattern-B では frame diff を行わない。
-      //  wakeup_requested_ = PIR 経由で watch_node から来る /px_wakeup=true
-      // -----------------------------------------------
+      // PIR 経由の /px_wakeup=true により wakeup_requested_ がセットされる
       const bool ext_wakeup = wakeup_requested_.exchange(false);
       if (ext_wakeup && px3_ready_.load()) {
         enterDetectTrackMode();
@@ -328,7 +277,7 @@ void OnnxInferenceNode::runPipelineLoop() {
     }
 
     // ==================================================
-    //  DETECT+TRACK mode (Pattern-A と変更なし)
+    //  DETECT+TRACK mode
     // ==================================================
     const cv::Size imsz = frame.size();
     cv::Mat inputImage = yolo_->preprocess(frame, YOLO_INPUT_H, YOLO_INPUT_W);
@@ -342,7 +291,17 @@ void OnnxInferenceNode::runPipelineLoop() {
       computeYawDeg(box);
       computePitchDeg(box);
       publishState(static_cast<float>(servo_x_deg_), static_cast<float>(servo_y_deg_));
-      saveThirdsOverlayIfNeeded(frame, box, frame_id, "detect_thirds_");
+
+      // Detection log: bboxセンターと画像中央のズレを出力
+      const cv::Point2f bbox_center(static_cast<float>(box.x + box.width / 2.0),
+                                    static_cast<float>(box.y + box.height / 2.0));
+      const cv::Point2f img_center(static_cast<float>(active_width_ / 2.0),
+                                   static_cast<float>(active_height_ / 2.0));
+      const float dist = cv::norm(bbox_center - img_center);
+      RCLCPP_INFO(get_logger(), "px2: bbox_center=(%.1f,%.1f) img_center=(%.1f,%.1f) dist=%.1fpx",
+                  bbox_center.x, bbox_center.y, img_center.x, img_center.y, dist);
+
+      saveFrameIfNeeded(frame, box, frame_id, "detect_");
 
     } else {
       no_det_frames_++;
@@ -357,10 +316,10 @@ void OnnxInferenceNode::runPipelineLoop() {
 } // namespace onnx_inference
 
 // ============================================================
-//  main — Pattern-B: 3ノード構成
+//  main — 3ノード構成
 //    px3_node (servo + PIR 管理)
 //    px2_node (YOLO 推論 + DETECT+TRACK)
-//    watch_node は別プロセス (px_pir_cpp パッケージ)
+//    watch_node は別プロセス (px3 パッケージ)
 // ============================================================
 int main(int argc, char *argv[]) {
   rclcpp::init(argc, argv);

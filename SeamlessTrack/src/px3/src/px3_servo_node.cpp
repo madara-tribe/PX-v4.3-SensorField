@@ -1,21 +1,5 @@
 // ============================================================
-//  px3_servo_node.cpp  — Pattern-B 対応版
-//
-//  変更点 (Pattern-A → Pattern-B):
-//    1. set_pir_pin() 実装追加
-//       → SET_PIN_MODE コマンドを送信し、read_loop を起動
-//    2. start_read_loop() / stop_read_loop() / read_loop() 追加
-//       → pir_watch_node.cpp の read_loop をほぼ流用
-//    3. process_report() 追加
-//       → DIGITAL_REPORT(D2) を受信 → PirCallback 呼び出し
-//    4. Px3ServoNode constructor に PIR ピン初期化追加
-//    5. on_pir_change() 追加 → /pir/state publish
-//    6. shutdown() に stop_read_loop() 追加
-//
-//  Pattern-A から変更なし:
-//    - servo_attach / servo_write / servo_detach
-//    - open_port / write_all / send_command
-//    - on_angle / ready_pub / ack_pub
+//  px3_servo_node.cpp  — TelemetrixSerial / Px3ServoNode 実装
 // ============================================================
 
 #include <px3/px3_servo_node.h>
@@ -73,7 +57,7 @@ TelemetrixSerial::~TelemetrixSerial() {
 }
 
 // ------------------------------------------------------------
-//  servo (Pattern-A と変更なし)
+//  servo
 // ------------------------------------------------------------
 void TelemetrixSerial::servo_attach(uint8_t pin, uint16_t min_pulse, uint16_t max_pulse) {
   std::vector<uint8_t> cmd = {
@@ -99,9 +83,8 @@ void TelemetrixSerial::servo_detach(uint8_t pin) {
 }
 
 // ------------------------------------------------------------
-//  PIR setup [追加]
-//    SET_PIN_MODE: {4, CMD_SET_PIN_MODE, pin, INPUT(0), REPORTING_ENABLED(1)}
-//    その後 read_loop を起動する
+//  PIR setup
+//    SET_PIN_MODE コマンド送信後、read_loop を起動する
 // ------------------------------------------------------------
 void TelemetrixSerial::set_pir_pin(uint8_t pin, PirCallback cb) {
   pir_cb_ = std::move(cb);
@@ -119,14 +102,14 @@ void TelemetrixSerial::set_pir_pin(uint8_t pin, PirCallback cb) {
 }
 
 // ------------------------------------------------------------
-//  shutdown [変更] stop_read_loop() を追加
+//  shutdown
 // ------------------------------------------------------------
 void TelemetrixSerial::shutdown() {
   if (shutdown_done_.exchange(true))
     return;
 
   // read_loop 停止を先に行う（fd_ を close する前に）
-  stop_read_loop(); // [追加]
+  stop_read_loop();
 
   try {
     servo_detach(static_cast<uint8_t>(SERVO_X_PIN));
@@ -143,7 +126,7 @@ void TelemetrixSerial::shutdown() {
 }
 
 // ------------------------------------------------------------
-//  open_port (Pattern-A と変更なし)
+//  open_port
 // ------------------------------------------------------------
 void TelemetrixSerial::open_port() {
   fd_ = ::open(port_.c_str(), O_RDWR | O_NOCTTY | O_SYNC);
@@ -179,7 +162,7 @@ void TelemetrixSerial::open_port() {
 }
 
 // ------------------------------------------------------------
-//  write_all / send_command (Pattern-A と変更なし)
+//  write_all / send_command
 // ------------------------------------------------------------
 void TelemetrixSerial::write_all(const uint8_t *data, size_t len) {
   size_t off = 0;
@@ -210,7 +193,7 @@ void TelemetrixSerial::send_command(const std::vector<uint8_t> &cmd_without_len)
 }
 
 // ------------------------------------------------------------
-//  read_loop 管理 [追加]
+//  read_loop 管理
 // ------------------------------------------------------------
 void TelemetrixSerial::start_read_loop() {
   read_running_.store(true);
@@ -223,7 +206,6 @@ void TelemetrixSerial::stop_read_loop() {
     read_thread_.join();
 }
 
-// pir_watch_node.cpp の read_loop と同じ構造
 void TelemetrixSerial::read_loop() {
   while (read_running_.load() && fd_ >= 0) {
     uint8_t len_byte = 0;
@@ -249,7 +231,6 @@ void TelemetrixSerial::read_loop() {
   }
 }
 
-// pir_watch_node.cpp の process_report / DIGITAL_REPORT 処理と同じ
 void TelemetrixSerial::process_report(const uint8_t *frame, uint8_t len) {
   if (len < 1)
     return;
@@ -265,8 +246,7 @@ void TelemetrixSerial::process_report(const uint8_t *frame, uint8_t len) {
 
   case REPORT_I_AM_HERE:
   case REPORT_FIRMWARE:
-    // 起動確認用レポートは無視（必要なら上位でハンドルする）
-    break;
+    break; // 起動確認用レポートは無視
 
   default:
     break;
@@ -282,50 +262,40 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions &options) : Node("px3", opt
   const auto baud = declare_parameter<int>("baudrate", 115200);
   x_center_deg_ = declare_parameter<double>("x_center_deg", 90.0);
   y_center_deg_ = declare_parameter<double>("y_center_deg", 90.0);
-  const int pir_pin = declare_parameter<int>("pir_pin", PIR_PIN); // [追加]
+  const int pir_pin = declare_parameter<int>("pir_pin", PIR_PIN);
 
-  const double x_plus_min = 544;
-  const double x_plus_max = 2400;
-  const double y_plus_min = 544;
-  const double y_plus_max = 2400;
+  const uint16_t x_pulse_min = 544;
+  const uint16_t x_pulse_max = 2400;
+  const uint16_t y_pulse_min = 544;
+  const uint16_t y_pulse_max = 2400;
   bool init_ok = false;
 
-  // ----------------------------------------------------------
-  //  /pir/state publisher [追加]
-  //  QoS: reliable volatile 10
-  //  watch_node が subscribe する
-  // ----------------------------------------------------------
+  // /pir/state publisher (watch_node が subscribe)
   pir_state_pub_ = create_publisher<std_msgs::msg::Bool>("/pir/state", 10);
 
   try {
     board_ = std::make_unique<TelemetrixSerial>(port, baud);
 
-    // Arduino の reset 完了を待つ（Pattern-A と同じ）
+    // Arduino リセット完了まで待機（Telemetrix初期化に必要）
     std::this_thread::sleep_for(std::chrono::seconds(4));
 
-    // servo 初期化 (Pattern-A と同じ)
+    // servo 初期化
     board_->servo_detach(static_cast<uint8_t>(SERVO_X_PIN));
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     board_->servo_detach(static_cast<uint8_t>(SERVO_Y_PIN));
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
 
-    board_->servo_attach(static_cast<uint8_t>(SERVO_X_PIN), static_cast<uint16_t>(x_plus_min),
-                         static_cast<uint16_t>(x_plus_max));
+    board_->servo_attach(static_cast<uint8_t>(SERVO_X_PIN), x_pulse_min, x_pulse_max);
     board_->servo_write(static_cast<uint8_t>(SERVO_X_PIN), static_cast<int>(x_center_deg_));
     RCLCPP_INFO(get_logger(), "x_center_deg=%.3f was sent", x_center_deg_);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
 
-    board_->servo_attach(static_cast<uint8_t>(SERVO_Y_PIN), static_cast<uint16_t>(y_plus_min),
-                         static_cast<uint16_t>(y_plus_max));
+    board_->servo_attach(static_cast<uint8_t>(SERVO_Y_PIN), y_pulse_min, y_pulse_max);
     board_->servo_write(static_cast<uint8_t>(SERVO_Y_PIN), static_cast<int>(y_center_deg_));
     RCLCPP_INFO(get_logger(), "y_center_deg=%.3f was sent", y_center_deg_);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
 
-    // ----------------------------------------------------------
-    //  PIR ピン設定 [追加]
-    //  SET_PIN_MODE D2 + read_loop 起動
-    //  コールバックで on_pir_change() を呼ぶ
-    // ----------------------------------------------------------
+    // PIR ピン設定: SET_PIN_MODE D2 + read_loop 起動
     board_->set_pir_pin(static_cast<uint8_t>(pir_pin),
                         [this](uint8_t pin, uint8_t value) { on_pir_change(pin, value); });
     RCLCPP_INFO(get_logger(), "px3: PIR D%d configured (reporting ON)", pir_pin);
@@ -337,7 +307,7 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions &options) : Node("px3", opt
     RCLCPP_ERROR(get_logger(), "px3: serial init failed: %s", e.what());
   }
 
-  // /px3_ready publish (Pattern-A と同じ)
+  // /px3_ready publish: transient_local で遅れて起動したノードも受信可能
   auto ready_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
   ready_pub_ = create_publisher<std_msgs::msg::Bool>("px3_ready", ready_qos);
 
@@ -345,10 +315,10 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions &options) : Node("px3", opt
   ready_msg.data = init_ok;
   ready_pub_->publish(ready_msg);
 
-  // /px3_ack publisher (Pattern-A と同じ)
+  // /px3_ack publisher
   ack_pub_ = create_publisher<std_msgs::msg::Bool>("px3_ack", 10);
 
-  // /inference subscriber (Pattern-A と同じ)
+  // /inference subscriber
   sub_ = create_subscription<custom_msgs::msg::AbsResult>(
       "inference", 10, std::bind(&Px3ServoNode::on_angle, this, std::placeholders::_1));
 }
@@ -361,7 +331,6 @@ Px3ServoNode::~Px3ServoNode() {
   }
 }
 
-// on_angle (Pattern-A と変更なし)
 void Px3ServoNode::on_angle(const custom_msgs::msg::AbsResult::SharedPtr msg) {
   if (board_) {
     if (msg->x_angle != 0.0f)
@@ -375,12 +344,7 @@ void Px3ServoNode::on_angle(const custom_msgs::msg::AbsResult::SharedPtr msg) {
   ack_pub_->publish(ack);
 }
 
-// ----------------------------------------------------------
-//  on_pir_change [追加]
-//    read_loop スレッドから呼ばれる。
-//    デバウンスは pir_watch_node.cpp と同様に前回値との比較で行う。
-//    publish は rclcpp スレッドセーフな方法で行う。
-// ----------------------------------------------------------
+// PIR 変化通知。read_loop スレッドから呼ばれる。前回値と比較してデバウンス。
 void Px3ServoNode::on_pir_change(uint8_t /*pin*/, uint8_t value) {
   const bool new_state = (value != 0);
   const bool old_state = pir_detected_.exchange(new_state);
