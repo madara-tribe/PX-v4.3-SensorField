@@ -62,9 +62,9 @@ def generate_launch_description():
                     LaunchConfiguration("lost_max_frames"), value_type=int
                 ),
                 "save_frames": ParameterValue(LaunchConfiguration("save_frames"), value_type=bool),
-                #"preprocess_enable": ParameterValue(
+                # "preprocess_enable": ParameterValue(
                 #    LaunchConfiguration("preprocess_enable"), value_type=bool
-                #),
+                # ),
                 "xmax": ParameterValue(LaunchConfiguration("xmax"), value_type=float),
                 "xmin": ParameterValue(LaunchConfiguration("xmin"), value_type=float),
                 "ymax": ParameterValue(LaunchConfiguration("ymax"), value_type=float),
@@ -126,7 +126,7 @@ def generate_launch_description():
             arg_watch_f,
             arg_lost,
             arg_save,
-            #arg_prepro_use,
+            # arg_prepro_use,
             arg_active_w,
             arg_active_h,
             arg_active_f,
