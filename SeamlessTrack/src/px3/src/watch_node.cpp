@@ -76,8 +76,7 @@ void WatchNode::on_pir_state(const std_msgs::msg::Bool::SharedPtr msg) {
   const int64_t elapsed_ms =
       std::chrono::duration_cast<std::chrono::milliseconds>(now - last_wakeup_t_).count();
   if (elapsed_ms < static_cast<int64_t>(pir_debounce_ms_)) {
-    RCLCPP_DEBUG(get_logger(), "watch_node: PIR debounce (" PRId64 "ms < %dms)", elapsed_ms,
-                 pir_debounce_ms_);
+    RCLCPP_DEBUG(get_logger(), "watch_node: PIR debounce (PRId64 ms < %dms)", elapsed_ms, pir_debounce_ms_);
     return;
   }
 
