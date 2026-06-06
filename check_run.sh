@@ -5,7 +5,9 @@ clang-format --dry-run --Werror \
 ## auto-correct c++ format
 clang-format -i \
   $(git ls-files SeamlessTrack/src | grep -E '\.(c|cc|cpp|cxx|h|hh|hpp|hxx)$')
-
+clang-format -i SeamlessTrack/src/px3/src/watch_node.cpp
+clang-format -i SeamlessTrack/src/px3/include/px3/watch_node.h
+clang-format -i SeamlessTrack/src/px3/src/px3_servo_node.cpp
 ## python format /lint/unit test 
 uv sync --frozen
 
