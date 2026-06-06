@@ -38,7 +38,7 @@
 
 namespace onnx_inference {
 
-static constexpr const char *kPkgPath = "/ros2_ws/work/src/px2/";
+static constexpr const char* kPkgPath = "/ros2_ws/work/src/px2/";
 
 class OnnxInferenceNode : public rclcpp::Node {
 public:
@@ -126,11 +126,11 @@ private:
   void enterDetectTrackMode();
   void publishWakeup(bool on);
   bool wait_for_ack_ms(int timeout_ms);
-  void computeYawDeg(const cv::Rect2d &box);
-  void computePitchDeg(const cv::Rect2d &box);
+  void computeYawDeg(const cv::Rect2d& box);
+  void computePitchDeg(const cv::Rect2d& box);
   void publishState(float yaw_deg, float pitch_deg);
-  void saveFrameIfNeeded(const cv::Mat &frame, const cv::Rect2d &roi_img, int frame_id,
-                         const std::string &name_prefix);
+  void saveFrameIfNeeded(const cv::Mat& frame, const cv::Rect2d& roi_img, int frame_id,
+                         const std::string& name_prefix);
 };
 
 } // namespace onnx_inference

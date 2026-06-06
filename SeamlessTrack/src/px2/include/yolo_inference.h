@@ -30,22 +30,22 @@ typedef struct Result {
 
 class YoloDetect {
 public:
-  YoloDetect(const std::string &modelPath);
-  cv::Mat drawBoundingBox(cv::Mat &image, std::vector<Result> &resultVector);
-  cv::Mat preprocess(cv::Mat &image, int model_input_width, int model_input_height);
+  YoloDetect(const std::string& modelPath);
+  cv::Mat drawBoundingBox(cv::Mat& image, std::vector<Result>& resultVector);
+  cv::Mat preprocess(cv::Mat& image, int model_input_width, int model_input_height);
   std::vector<Result> postprocess(cv::Size originalImageSize,
-                                  std::vector<Ort::Value> &outputTensors);
-  std::vector<Ort::Value> RunInference(cv::Mat &inputImage);
+                                  std::vector<Ort::Value>& outputTensors);
+  std::vector<Ort::Value> RunInference(cv::Mat& inputImage);
   cv::Rect clipBox(float x1, float y1, float x2, float y2, int imageWidth, int imageHeight);
 
 private:
   Ort::SessionOptions sessionOptions;
   Ort::Env env;
-  Ort::Session *session;
+  Ort::Session* session;
   Ort::RunOptions run_options;
   int numthreads = 0;
-  const char *input_node_name = "images";
-  const char *output_node_name = "output";
+  const char* input_node_name = "images";
+  const char* output_node_name = "output";
 
   TrackingMode tracking_mode = SINGLE; // default
   int pad_size_y;

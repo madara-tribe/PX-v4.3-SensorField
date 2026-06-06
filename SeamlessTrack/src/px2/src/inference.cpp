@@ -169,7 +169,7 @@ bool OnnxInferenceNode::wait_for_ack_ms(int timeout_ms) {
   return ack_cv_.wait_for(lk, std::chrono::milliseconds(timeout_ms), [this] { return ack_ready_; });
 }
 
-void OnnxInferenceNode::computeYawDeg(const cv::Rect2d &box) {
+void OnnxInferenceNode::computeYawDeg(const cv::Rect2d& box) {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
   const double target_x = active_width_ / 2.0;
   const cv::Point2f p_tgt((float)target_x, p_meas.y);
@@ -181,7 +181,7 @@ void OnnxInferenceNode::computeYawDeg(const cv::Rect2d &box) {
               yaw_axis_.prev_err_deg, servo_x_deg_);
 }
 
-void OnnxInferenceNode::computePitchDeg(const cv::Rect2d &box) {
+void OnnxInferenceNode::computePitchDeg(const cv::Rect2d& box) {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
   const double target_y_local = active_height_ * kTargetYRatio;
   const cv::Point2f p_tgt(p_meas.x, (float)target_y_local);
@@ -209,8 +209,8 @@ void OnnxInferenceNode::publishState(float yaw_deg, float pitch_deg) {
     RCLCPP_WARN(get_logger(), "px3 ACK timeout; continuing");
 }
 
-void OnnxInferenceNode::saveFrameIfNeeded(const cv::Mat &frame, const cv::Rect2d &roi_img,
-                                          int frame_id, const std::string &name_prefix) {
+void OnnxInferenceNode::saveFrameIfNeeded(const cv::Mat& frame, const cv::Rect2d& roi_img,
+                                          int frame_id, const std::string& name_prefix) {
   if (!save_frames_)
     return;
   if (roi_img.area() < kMinBoxArea)
@@ -321,7 +321,7 @@ void OnnxInferenceNode::runPipelineLoop() {
 //    px2_node (YOLO 推論 + DETECT+TRACK)
 //    watch_node は別プロセス (px3 パッケージ)
 // ============================================================
-int main(int argc, char *argv[]) {
+int main(int argc, char* argv[]) {
   rclcpp::init(argc, argv);
   try {
     auto px3_node = std::make_shared<px3_embedded::Px3ServoNode>(
@@ -333,7 +333,7 @@ int main(int argc, char *argv[]) {
     exec.add_node(px2_node);
     exec.spin();
 
-  } catch (const std::exception &e) {
+  } catch (const std::exception& e) {
     std::cerr << "Fatal: " << e.what() << std::endl;
   }
   rclcpp::shutdown();

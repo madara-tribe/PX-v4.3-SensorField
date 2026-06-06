@@ -26,7 +26,7 @@ std::vector<std::string> classNames = {
 
 std::string TARGET = "person";
 
-YoloDetect::YoloDetect(const std::string &modelPath) {
+YoloDetect::YoloDetect(const std::string& modelPath) {
   sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
   sessionOptions.SetIntraOpNumThreads(numthreads);
   if (!WARNING) {
@@ -36,8 +36,8 @@ YoloDetect::YoloDetect(const std::string &modelPath) {
 }
 
 std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize,
-                                            std::vector<Ort::Value> &outputTensors) {
-  auto *rawOutput = outputTensors[0].GetTensorData<float>();
+                                            std::vector<Ort::Value>& outputTensors) {
+  auto* rawOutput = outputTensors[0].GetTensorData<float>();
   std::vector<int64_t> outputShape = outputTensors[0].GetTensorTypeAndShapeInfo().GetShape();
   size_t count = outputTensors[0].GetTensorTypeAndShapeInfo().GetElementCount();
   std::vector<float> output(rawOutput, rawOutput + count);
@@ -83,7 +83,7 @@ std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize,
   return resultVector;
 }
 
-cv::Mat YoloDetect::preprocess(cv::Mat &image, int model_input_width, int model_input_height) {
+cv::Mat YoloDetect::preprocess(cv::Mat& image, int model_input_width, int model_input_height) {
 
   // Channels order: BGR to RGB
   cv::cvtColor(image, image, cv::COLOR_BGR2RGB);
@@ -125,7 +125,7 @@ cv::Mat YoloDetect::preprocess(cv::Mat &image, int model_input_width, int model_
   return blobImage;
 }
 
-cv::Mat YoloDetect::drawBoundingBox(cv::Mat &image, std::vector<Result> &resultVector) {
+cv::Mat YoloDetect::drawBoundingBox(cv::Mat& image, std::vector<Result>& resultVector) {
   for (auto result : resultVector) {
 
     if (result.accuracy > ACCURACY) { // Threshold, can be made function parameter
@@ -152,7 +152,7 @@ cv::Rect YoloDetect::clipBox(float x1, float y1, float x2, float y2, int imageWi
   return cv::Rect(cv::Point(x1_clipped, y1_clipped), cv::Point(x2_clipped, y2_clipped));
 }
 
-std::vector<Ort::Value> YoloDetect::RunInference(cv::Mat &inputImage) {
+std::vector<Ort::Value> YoloDetect::RunInference(cv::Mat& inputImage) {
 
   size_t num_input_nodes = session->GetInputCount();
   size_t num_output_nodes = session->GetOutputCount();
