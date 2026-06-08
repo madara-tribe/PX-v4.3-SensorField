@@ -30,7 +30,7 @@ struct AxisPdController {
   //              reset() / updateFromErrorRad() call.
   //              Throws std::invalid_argument if any parameter is ill-formed.
   // ---------------------------------------------------------------------------
-  void validate(const std::string& axis_name = "") const {
+  void validate(const std::string &axis_name = "") const {
     const std::string tag = axis_name.empty() ? "AxisPdController" : axis_name;
 
     if (Kp < 0.0)
@@ -57,11 +57,15 @@ struct AxisPdController {
     prev_err_deg = 0.0;
   }
 
-  double updateFromErrorRad(double err_rad) {
+  double updateFromErrorRad(double err_rad, double dt = 1.0) {
     const double err_deg = err_rad * 180.0 / PX_PI;
-    const double d_err_deg = err_deg - prev_err_deg;
 
-    double delta_deg = Kp * err_deg + Kd * d_err_deg;
+    // dt == 0.0 はDETECT遷移直後の初回フレームを示す。
+    // reset(0.0) で prev_err_deg=0 の状態でKdを適用すると
+    // 実態と乖離した微分スパイクが発生するため、初回はP項のみ使用する。
+    const double d_term = (dt > 0.0) ? Kd * (err_deg - prev_err_deg) / dt : 0.0;
+
+    double delta_deg = Kp * err_deg + d_term;
     delta_deg = std::clamp(delta_deg, -max_step_deg, max_step_deg);
 
     pos_deg += delta_deg;
@@ -77,16 +81,16 @@ struct AxisPdController {
 //  is already implied per-TU when the function is inline in a header).
 // ---------------------------------------------------------------------------
 
-inline double yawErrFromPixels(const cv::Point2f& pt_meas, const cv::Point2f& pt_tgt,
-                               const cv::Mat& K, const cv::Mat& D) {
+inline double yawErrFromPixels(const cv::Point2f &pt_meas, const cv::Point2f &pt_tgt,
+                               const cv::Mat &K, const cv::Mat &D) {
   std::vector<cv::Point2f> src{pt_meas, pt_tgt}, und;
   cv::undistortPoints(src, und, K, D, cv::noArray(), cv::noArray());
   const float dx = und[1].x - und[0].x; // positive = target is to the right
   return std::atan2(dx, 1.0);
 }
 
-inline double pitchErrFromPixels(const cv::Point2f& pt_meas, const cv::Point2f& pt_tgt,
-                                 const cv::Mat& K, const cv::Mat& D) {
+inline double pitchErrFromPixels(const cv::Point2f &pt_meas, const cv::Point2f &pt_tgt,
+                                 const cv::Mat &K, const cv::Mat &D) {
   std::vector<cv::Point2f> src{pt_meas, pt_tgt}, und;
   cv::undistortPoints(src, und, K, D, cv::noArray(), cv::noArray());
   const float dy = und[1].y - und[0].y; // positive = target is below

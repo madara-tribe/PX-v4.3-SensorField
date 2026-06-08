@@ -46,6 +46,13 @@ def generate_launch_description():
     # watch_node params
     arg_pir_debounce = DeclareLaunchArgument("pir_debounce_ms", default_value="200")
 
+    # PD controller gains and step limit
+    arg_max_step = DeclareLaunchArgument("max_step_deg", default_value="3.0")
+    arg_kp_yaw = DeclareLaunchArgument("kp_yaw", default_value="0.3")
+    arg_kd_yaw = DeclareLaunchArgument("kd_yaw", default_value="0.2")
+    arg_kp_pitch = DeclareLaunchArgument("kp_pitch", default_value="0.3")
+    arg_kd_pitch = DeclareLaunchArgument("kd_pitch", default_value="0.2")
+
     # ----------------------------------------------------------
     #  px2 node (px3 embedded inside)
     # ----------------------------------------------------------
@@ -75,6 +82,13 @@ def generate_launch_description():
                 "y_center_deg": ParameterValue(
                     LaunchConfiguration("y_center_deg"), value_type=float
                 ),
+                "max_step_deg": ParameterValue(
+                    LaunchConfiguration("max_step_deg"), value_type=float
+                ),
+                "kp_yaw": ParameterValue(LaunchConfiguration("kp_yaw"), value_type=float),
+                "kd_yaw": ParameterValue(LaunchConfiguration("kd_yaw"), value_type=float),
+                "kp_pitch": ParameterValue(LaunchConfiguration("kp_pitch"), value_type=float),
+                "kd_pitch": ParameterValue(LaunchConfiguration("kd_pitch"), value_type=float),
                 "serial_port": LaunchConfiguration("serial_port"),
                 "baudrate": ParameterValue(LaunchConfiguration("baudrate"), value_type=int),
                 "watch_width": ParameterValue(LaunchConfiguration("watch_width"), value_type=int),
@@ -136,6 +150,11 @@ def generate_launch_description():
             arg_ymin,
             arg_x_center_deg,
             arg_y_center_deg,
+            arg_max_step,
+            arg_kp_yaw,
+            arg_kd_yaw,
+            arg_kp_pitch,
+            arg_kd_pitch,
             # px3 params
             arg_serial,
             arg_baudrate,

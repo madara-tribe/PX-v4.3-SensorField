@@ -28,6 +28,9 @@ namespace px3_embedded {
 inline constexpr int SERVO_X_PIN = 10;
 inline constexpr int SERVO_Y_PIN = 9;
 inline constexpr int PIR_PIN = 2; // SB612B OUT → Arduino D2
+// MG996R が目標角度に物理的に到達するまでの待機時間（ms）
+// kAckTimeoutMs (inference.h) はこの値 + ROS通信マージンに設定すること
+inline constexpr int SERVO_ARRIVAL_WAIT_MS = 30;
 
 // Telemetrix コマンド
 inline constexpr uint8_t CMD_SERVO_ATTACH = 7;
@@ -55,7 +58,7 @@ public:
   // PIR 変化通知コールバック型: on_pir_change(pin, value)
   using PirCallback = std::function<void(uint8_t pin, uint8_t value)>;
 
-  TelemetrixSerial(const std::string& port, int baudrate);
+  TelemetrixSerial(const std::string &port, int baudrate);
   ~TelemetrixSerial();
 
   // ----- servo -----
@@ -71,14 +74,14 @@ public:
 
 private:
   void open_port();
-  void write_all(const uint8_t* data, size_t len);
-  void send_command(const std::vector<uint8_t>& cmd_without_len);
+  void write_all(const uint8_t *data, size_t len);
+  void send_command(const std::vector<uint8_t> &cmd_without_len);
 
   // read_loop: DIGITAL_REPORT を待ち受けてコールバックを呼ぶ
   void start_read_loop();
   void stop_read_loop();
   void read_loop();
-  void process_report(const uint8_t* frame, uint8_t len);
+  void process_report(const uint8_t *frame, uint8_t len);
 
 private:
   std::string port_;
@@ -103,7 +106,7 @@ private:
 // ============================================================
 class Px3ServoNode : public rclcpp::Node {
 public:
-  explicit Px3ServoNode(const rclcpp::NodeOptions& options = rclcpp::NodeOptions());
+  explicit Px3ServoNode(const rclcpp::NodeOptions &options = rclcpp::NodeOptions());
   ~Px3ServoNode() override;
 
 private:

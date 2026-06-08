@@ -46,6 +46,13 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   x_center_deg_ = declare_parameter<double>("x_center_deg", 90.0);
   y_center_deg_ = declare_parameter<double>("y_center_deg", 90.0);
 
+  // PD controller gains and step limit — tunable via launch arguments
+  MAX_STEP = declare_parameter<double>("max_step_deg", 3.0);
+  kp_yaw_ = declare_parameter<double>("kp_yaw", 0.3);
+  kd_yaw_ = declare_parameter<double>("kd_yaw", 0.2);
+  kp_pitch_ = declare_parameter<double>("kp_pitch", 0.3);
+  kd_pitch_ = declare_parameter<double>("kd_pitch", 0.2);
+
   // -------------------- axis controller --------------------
   yaw_axis_.Kp = kp_yaw_;
   yaw_axis_.Kd = kd_yaw_;
@@ -157,6 +164,7 @@ void OnnxInferenceNode::enterWatchMode() {
 void OnnxInferenceNode::enterDetectTrackMode() {
   mode_ = Mode::DETECT_TRACK;
   no_det_frames_ = 0;
+  first_detect_frame_ = true; // 追加
   yaw_axis_.reset(0.0);
   pitch_axis_.reset(0.0);
 
@@ -169,25 +177,25 @@ bool OnnxInferenceNode::wait_for_ack_ms(int timeout_ms) {
   return ack_cv_.wait_for(lk, std::chrono::milliseconds(timeout_ms), [this] { return ack_ready_; });
 }
 
-void OnnxInferenceNode::computeYawDeg(const cv::Rect2d& box) {
+void OnnxInferenceNode::computeYawDeg(const cv::Rect2d &box, double dt) {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
   const double target_x = active_width_ / 2.0;
   const cv::Point2f p_tgt((float)target_x, p_meas.y);
 
   const double yaw_rad = control::yawErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
-  servo_x_deg_ = yaw_axis_.updateFromErrorRad(yaw_rad);
+  servo_x_deg_ = yaw_axis_.updateFromErrorRad(yaw_rad, dt);
 
   RCLCPP_INFO(get_logger(), "yaw_rad=%.3f | err_deg=%.2f | servo_x_deg_=%.2f", yaw_rad,
               yaw_axis_.prev_err_deg, servo_x_deg_);
 }
 
-void OnnxInferenceNode::computePitchDeg(const cv::Rect2d& box) {
+void OnnxInferenceNode::computePitchDeg(const cv::Rect2d &box, double dt) {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
   const double target_y_local = active_height_ * kTargetYRatio;
   const cv::Point2f p_tgt(p_meas.x, (float)target_y_local);
 
   const double pitch_rad = control::pitchErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
-  servo_y_deg_ = pitch_axis_.updateFromErrorRad(pitch_rad);
+  servo_y_deg_ = pitch_axis_.updateFromErrorRad(pitch_rad, dt);
 
   RCLCPP_INFO(get_logger(), "pitch_rad=%.3f | err_deg=%.2f | servo_y_deg_=%.2f", pitch_rad,
               pitch_axis_.prev_err_deg, servo_y_deg_);
@@ -209,8 +217,8 @@ void OnnxInferenceNode::publishState(float yaw_deg, float pitch_deg) {
     RCLCPP_WARN(get_logger(), "px3 ACK timeout; continuing");
 }
 
-void OnnxInferenceNode::saveFrameIfNeeded(const cv::Mat& frame, const cv::Rect2d& roi_img,
-                                          int frame_id, const std::string& name_prefix) {
+void OnnxInferenceNode::saveFrameIfNeeded(const cv::Mat &frame, const cv::Rect2d &roi_img,
+                                          int frame_id, const std::string &name_prefix) {
   if (!save_frames_)
     return;
   if (roi_img.area() < kMinBoxArea)
@@ -247,6 +255,7 @@ void OnnxInferenceNode::runPipelineLoop() {
 
   int frame_id = 0;
   cv::Mat frame;
+  auto t_prev = std::chrono::steady_clock::now(); // 追加
 
   while (rclcpp::ok() && cap_.read(frame)) {
     if (frame.empty())
@@ -276,9 +285,11 @@ void OnnxInferenceNode::runPipelineLoop() {
       continue;
     }
 
-    // ==================================================
-    //  DETECT+TRACK mode
-    // ==================================================
+    // ===== DETECT+TRACK =====
+    const auto t_now = std::chrono::steady_clock::now();
+    const double dt = std::chrono::duration<double>(t_now - t_prev).count();
+    t_prev = t_now;
+
     const cv::Size imsz = frame.size();
     cv::Mat inputImage = yolo_->preprocess(frame, YOLO_INPUT_H, YOLO_INPUT_W);
     std::vector<Ort::Value> outputTensors = yolo_->RunInference(inputImage);
@@ -288,10 +299,18 @@ void OnnxInferenceNode::runPipelineLoop() {
 
     if (box.area() >= kMinBoxArea) {
       no_det_frames_ = 0;
-      computeYawDeg(box);
-      computePitchDeg(box);
-      publishState(static_cast<float>(servo_x_deg_), static_cast<float>(servo_y_deg_));
+      // 初回フレームは dt が不定のため微分項をスキップする
+      const double effective_dt = first_detect_frame_ ? 0.0 : dt;
+      first_detect_frame_ = false;
 
+      computeYawDeg(box, effective_dt);
+      computePitchDeg(box, effective_dt);
+      // 両軸ともdead zone内ならサーボコマンドを発行しない
+      const bool yaw_in_dead = std::abs(yaw_axis_.prev_err_deg) < kYawDeadZoneDeg;
+      const bool pitch_in_dead = std::abs(pitch_axis_.prev_err_deg) < kPitchDeadZoneDeg;
+      if (!yaw_in_dead || !pitch_in_dead) {
+        publishState(static_cast<float>(servo_x_deg_), static_cast<float>(servo_y_deg_));
+      }
       // Detection log: bboxセンターと画像中央のズレを出力
       const cv::Point2f bbox_center(static_cast<float>(box.x + box.width / 2.0),
                                     static_cast<float>(box.y + box.height / 2.0));
@@ -321,7 +340,7 @@ void OnnxInferenceNode::runPipelineLoop() {
 //    px2_node (YOLO 推論 + DETECT+TRACK)
 //    watch_node は別プロセス (px3 パッケージ)
 // ============================================================
-int main(int argc, char* argv[]) {
+int main(int argc, char *argv[]) {
   rclcpp::init(argc, argv);
   try {
     auto px3_node = std::make_shared<px3_embedded::Px3ServoNode>(
@@ -333,7 +352,7 @@ int main(int argc, char* argv[]) {
     exec.add_node(px2_node);
     exec.spin();
 
-  } catch (const std::exception& e) {
+  } catch (const std::exception &e) {
     std::cerr << "Fatal: " << e.what() << std::endl;
   }
   rclcpp::shutdown();

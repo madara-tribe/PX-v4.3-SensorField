@@ -38,7 +38,7 @@
 
 namespace onnx_inference {
 
-static constexpr const char* kPkgPath = "/ros2_ws/work/src/px2/";
+static constexpr const char *kPkgPath = "/ros2_ws/work/src/px2/";
 
 class OnnxInferenceNode : public rclcpp::Node {
 public:
@@ -108,14 +108,20 @@ private:
   // ===== Control params =====
   int lost_max_frames_ = 15;
   bool save_frames_ = false;
+
+  bool first_detect_frame_{true}; // 追加：DETECT遷移直後の初回フレームフラグ
   static constexpr double kMinBoxArea = 1.0;
   static constexpr double kTargetYRatio = 0.5;
-  static constexpr int kAckTimeoutMs = 10;
-  const double MAX_STEP = 5.0;
-  double kp_yaw_ = 0.6;
-  double kd_yaw_ = 0.6;
-  double kp_pitch_ = 0.6;
-  double kd_pitch_ = 0.6;
+  // SERVO_ARRIVAL_WAIT_MS (30ms, px3_servo_node.h) + ROS通信マージン (20ms)
+  static constexpr int kAckTimeoutMs = 50;
+  static constexpr double kYawDeadZoneDeg = 1.5;   // 追加
+  static constexpr double kPitchDeadZoneDeg = 1.5; // 追加
+  
+  double MAX_STEP = 3.0;
+  double kp_yaw_ = 0.3;
+  double kd_yaw_ = 0.2;
+  double kp_pitch_ = 0.3;
+  double kd_pitch_ = 0.2;
 
   // ===== Main pipeline =====
   void callbackInference();
@@ -126,11 +132,11 @@ private:
   void enterDetectTrackMode();
   void publishWakeup(bool on);
   bool wait_for_ack_ms(int timeout_ms);
-  void computeYawDeg(const cv::Rect2d& box);
-  void computePitchDeg(const cv::Rect2d& box);
+  void computeYawDeg(const cv::Rect2d &box, double dt);
+  void computePitchDeg(const cv::Rect2d &box, double dt);
   void publishState(float yaw_deg, float pitch_deg);
-  void saveFrameIfNeeded(const cv::Mat& frame, const cv::Rect2d& roi_img, int frame_id,
-                         const std::string& name_prefix);
+  void saveFrameIfNeeded(const cv::Mat &frame, const cv::Rect2d &roi_img, int frame_id,
+                         const std::string &name_prefix);
 };
 
 } // namespace onnx_inference
