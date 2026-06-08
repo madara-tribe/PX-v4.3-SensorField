@@ -5,7 +5,7 @@
 
 namespace vision::capture {
 
-inline bool applyCameraSettingsToCap(cv::VideoCapture &cap, const rclcpp::Logger &logger, int width,
+inline bool applyCameraSettingsToCap(cv::VideoCapture& cap, const rclcpp::Logger& logger, int width,
                                      int height, double fps) {
   if (!cap.isOpened()) {
     RCLCPP_WARN(logger, "Camera is not opened. applyCameraSettingsToCap skipped.");

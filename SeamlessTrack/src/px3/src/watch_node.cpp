@@ -11,7 +11,7 @@
 
 namespace px_watch {
 
-WatchNode::WatchNode(const rclcpp::NodeOptions &options) : Node("watch_node", options) {
+WatchNode::WatchNode(const rclcpp::NodeOptions& options) : Node("watch_node", options) {
   // ---- パラメータ ----
   pir_debounce_ms_ = declare_parameter<int>("pir_debounce_ms", 200);
 
@@ -76,7 +76,8 @@ void WatchNode::on_pir_state(const std_msgs::msg::Bool::SharedPtr msg) {
   const int64_t elapsed_ms =
       std::chrono::duration_cast<std::chrono::milliseconds>(now - last_wakeup_t_).count();
   if (elapsed_ms < static_cast<int64_t>(pir_debounce_ms_)) {
-    RCLCPP_DEBUG(get_logger(), "watch_node: PIR debounce (PRId64 ms < %dms)", elapsed_ms, pir_debounce_ms_);
+    RCLCPP_DEBUG(get_logger(), "watch_node: PIR debounce (PRId64 ms < %dms)", elapsed_ms,
+                 pir_debounce_ms_);
     return;
   }
 
@@ -110,12 +111,12 @@ void WatchNode::publish_wakeup(bool on) {
 // ============================================================
 //  main
 // ============================================================
-int main(int argc, char *argv[]) {
+int main(int argc, char* argv[]) {
   rclcpp::init(argc, argv);
   try {
     auto node = std::make_shared<px_watch::WatchNode>();
     rclcpp::spin(node);
-  } catch (const std::exception &e) {
+  } catch (const std::exception& e) {
     RCLCPP_ERROR(rclcpp::get_logger("main"), "Fatal: %s", e.what());
   }
   rclcpp::shutdown();
