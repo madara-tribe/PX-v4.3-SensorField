@@ -4,7 +4,7 @@
 //  WATCH モード : PIR wakeup を待機。フレームは読み捨て。
 //  DETECT_TRACK : YOLO 推論 → PD 制御 → /inference publish
 // ============================================================
-
+//
 #include "inference.h"
 #include "px3/px3_servo_node.h"
 
