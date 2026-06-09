@@ -321,6 +321,13 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions& options) : Node("px3", opt
   // /inference subscriber
   sub_ = create_subscription<custom_msgs::msg::AbsResult>(
       "inference", 10, std::bind(&Px3ServoNode::on_angle, this, std::placeholders::_1));
+
+  // /px_wakeup=false 受信 → pir_detected_ リセット
+  // px2 が WATCH 復帰時に false を publish するタイミングで呼ばれる
+  auto wakeup_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
+  px_wakeup_sub_ = create_subscription<std_msgs::msg::Bool>(
+      "px_wakeup", wakeup_qos,
+      std::bind(&Px3ServoNode::on_watch_resumed, this, std::placeholders::_1));
 }
 
 Px3ServoNode::~Px3ServoNode() {
@@ -364,6 +371,14 @@ void Px3ServoNode::on_pir_change(uint8_t /*pin*/, uint8_t value) {
   // ログは RCLCPP_INFO_STREAM を避け、printf 系を使う
   // (read スレッドから logger を呼ぶと稀に問題になるため)
   // 必要なら get_logger() でも問題は出ないケースが多いが保守的に扱う
+}
+// px2 がWATCHモードに復帰したとき /px_wakeup=false を受信する。
+// pir_detected_ を false にリセットして次の PIR エッジ検知を確実に発火させる。
+void Px3ServoNode::on_watch_resumed(const std_msgs::msg::Bool::SharedPtr msg) {
+  if (!msg->data) {
+    pir_detected_.store(false);
+    RCLCPP_INFO(get_logger(), "px3: WATCH resumed → pir_detected_ reset to false");
+  }
 }
 
 } // namespace px3_embedded

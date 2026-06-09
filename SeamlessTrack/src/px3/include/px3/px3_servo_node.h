@@ -115,7 +115,8 @@ private:
 
   // PIR 変化通知（read_loop スレッドから呼ばれる）
   void on_pir_change(uint8_t pin, uint8_t value);
-
+  // px2 がWATCHに戻った通知を受けてpir_detected_をリセット
+  void on_watch_resumed(const std_msgs::msg::Bool::SharedPtr msg);
 private:
   std::unique_ptr<TelemetrixSerial> board_;
   double x_center_deg_ = 90.0;
@@ -130,6 +131,7 @@ private:
 
   // PIR ステート（デバウンス用）
   std::atomic<bool> pir_detected_{false};
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr px_wakeup_sub_;
 };
 
 } // namespace px3_embedded
