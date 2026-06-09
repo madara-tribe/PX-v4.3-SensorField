@@ -117,6 +117,7 @@ private:
   void on_pir_change(uint8_t pin, uint8_t value);
   // px2 がWATCHに戻った通知を受けてpir_detected_をリセット
   void on_watch_resumed(const std_msgs::msg::Bool::SharedPtr msg);
+
 private:
   std::unique_ptr<TelemetrixSerial> board_;
   double x_center_deg_ = 90.0;
