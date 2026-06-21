@@ -95,7 +95,7 @@ private:
   double servo_x_deg_ = 90.0;
   double servo_y_deg_ = 90.0;
   double x_center_deg_ = 90.0;
-  double y_center_deg_ = 60.0;
+  double y_center_deg_ = 90.0;
   double y_max_ = 90.0;
   double y_min_ = 20.0;
   double x_max_ = 90.0;
