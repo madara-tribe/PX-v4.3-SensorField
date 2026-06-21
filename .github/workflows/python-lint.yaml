@@ -2,7 +2,7 @@ name: python-lint
 
 on:
   push:
-    branches: [main, stable, eval/stable, day/pattern-A]
+    branches: [main, day/pattern-A, day/pattern-B, night/pattern-C]
     paths:
       - "calibration/**/*.py"
       - "ci_checks/**/*.py"
@@ -11,7 +11,7 @@ on:
       - "uv.lock"
       - ".github/workflows/python-lint.yaml"
   pull_request:
-    branches: [main, stable, eval/stable, day/pattern-A]
+    branches: [main, day/pattern-A, day/pattern-B, night/pattern-C]
     paths:
       - "calibration/**/*.py"
       - "ci_checks/**/*.py"
