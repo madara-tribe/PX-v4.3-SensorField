@@ -21,8 +21,6 @@ def generate_launch_description():
     arg_camera = DeclareLaunchArgument("camera_path", default_value="/dev/video0")
 
     # px2 params
-    arg_watch_w = DeclareLaunchArgument("watch_width", default_value="320")
-    arg_watch_h = DeclareLaunchArgument("watch_height", default_value="240")
     arg_watch_f = DeclareLaunchArgument("watch_fps", default_value="10.0")
     arg_lost = DeclareLaunchArgument("lost_max_frames", default_value="15")
     arg_save = DeclareLaunchArgument("save_frames", default_value="false")
@@ -91,8 +89,6 @@ def generate_launch_description():
                 "kd_pitch": ParameterValue(LaunchConfiguration("kd_pitch"), value_type=float),
                 "serial_port": LaunchConfiguration("serial_port"),
                 "baudrate": ParameterValue(LaunchConfiguration("baudrate"), value_type=int),
-                "watch_width": ParameterValue(LaunchConfiguration("watch_width"), value_type=int),
-                "watch_height": ParameterValue(LaunchConfiguration("watch_height"), value_type=int),
                 "watch_fps": ParameterValue(LaunchConfiguration("watch_fps"), value_type=float),
                 "active_width": ParameterValue(LaunchConfiguration("active_width"), value_type=int),
                 "active_height": ParameterValue(
@@ -135,8 +131,6 @@ def generate_launch_description():
             # camera
             arg_camera,
             # px2 params
-            arg_watch_w,
-            arg_watch_h,
             arg_watch_f,
             arg_lost,
             arg_save,

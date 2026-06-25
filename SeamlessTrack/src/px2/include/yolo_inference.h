@@ -25,6 +25,7 @@ struct Result {
     obj_id = obj_id_;
     accuracy = accuracy_;
   }
+
 };
 
 class YoloDetect {
@@ -38,6 +39,9 @@ public:
   cv::Rect clipBox(float x1, float y1, float x2, float y2, int imageWidth, int imageHeight);
 
 private:
+  // パディング除去 + 元画像サイズへのスケール変換ヘルパー
+  static float unpadCoord(float v, int pad, int model_size_after_padding, int original_size);
+
   Ort::SessionOptions sessionOptions;
   Ort::Env env;
   Ort::Session* session;

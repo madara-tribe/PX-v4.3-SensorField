@@ -58,10 +58,10 @@ std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize,
     if (kCocoClassNames.at(classPrediction) == kTargetClass) {
       // Coords should be scaled to the original image. The coords from the model are relative to
       // the model's input height and width.
-      x1 = ((x1 - pad_size_x) / model_width_after_padding) * originalImageSize.width;
-      x2 = ((x2 - pad_size_x) / model_width_after_padding) * originalImageSize.width;
-      y1 = ((y1 - pad_size_y) / model_height_after_padding) * originalImageSize.height;
-      y2 = ((y2 - pad_size_y) / model_height_after_padding) * originalImageSize.height;
+      x1 = unpadCoord(x1, pad_size_x, model_width_after_padding, originalImageSize.width);
+      x2 = unpadCoord(x2, pad_size_x, model_width_after_padding, originalImageSize.width);
+      y1 = unpadCoord(y1, pad_size_y, model_height_after_padding, originalImageSize.height);
+      y2 = unpadCoord(y2, pad_size_y, model_height_after_padding, originalImageSize.height);
       cv::Rect clipped = clipBox(x1, y1, x2, y2, originalImageSize.width, originalImageSize.height);
 
       Result result(clipped.x, clipped.x + clipped.width, clipped.y, clipped.y + clipped.height,
@@ -72,6 +72,12 @@ std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize,
   }
 
   return resultVector;
+}
+
+// パディング除去 + 元画像サイズへのスケール変換。
+// model座標 → (pad除去) / padding後サイズ * 元画像サイズ。
+float YoloDetect::unpadCoord(float v, int pad, int model_size_after_padding, int original_size) {
+  return ((v - pad) / static_cast<float>(model_size_after_padding)) * original_size;
 }
 
 cv::Mat YoloDetect::preprocess(cv::Mat& image, int model_input_width, int model_input_height) {

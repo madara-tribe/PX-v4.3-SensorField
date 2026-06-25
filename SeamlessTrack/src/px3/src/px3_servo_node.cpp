@@ -88,17 +88,26 @@ void TelemetrixSerial::servo_detach(uint8_t pin) {
 // ------------------------------------------------------------
 void TelemetrixSerial::set_pir_pin(uint8_t pin, PirCallback cb) {
   pir_cb_ = std::move(cb);
+  pir_pin_ = pin; // 再トリガー用に保持
 
-  // SET_PIN_MODE コマンド送信
-  // パケット長フィールド(4) + cmd(1) + pin + mode + reporting_enabled
-  uint8_t cmd[5] = {4, CMD_SET_PIN_MODE, pin, PIN_MODE_INPUT, REPORTING_ENABLED};
-  {
-    std::lock_guard<std::mutex> lk(write_mtx_);
-    ::write(fd_, cmd, sizeof(cmd));
-  }
+  send_set_pin_mode(pin);
 
   // read_loop 起動
   start_read_loop();
+}
+
+// SET_PIN_MODE (digital input + reporting有効) を指定ピンに送信する。
+// パケット長フィールド(4) + cmd(1) + pin + mode + reporting_enabled
+void TelemetrixSerial::send_set_pin_mode(uint8_t pin) {
+  uint8_t cmd[5] = {4, CMD_SET_PIN_MODE, pin, PIN_MODE_INPUT, REPORTING_ENABLED};
+  std::lock_guard<std::mutex> lk(write_mtx_);
+  ::write(fd_, cmd, sizeof(cmd));
+}
+
+// PIR reporting を再トリガー: set_pir_pin() で設定したピンに SET_PIN_MODE を再送する。
+// SB612Bが現在HIGHなら直後にDIGITAL_REPORTが届き、HIGH保持中のエッジ消失を解消する。
+void TelemetrixSerial::retrigger_pir_reporting() {
+  send_set_pin_mode(pir_pin_);
 }
 
 // ------------------------------------------------------------
@@ -370,20 +379,12 @@ void Px3ServoNode::on_pir_change(uint8_t /*pin*/, uint8_t value) {
 void Px3ServoNode::on_watch_resumed(const std_msgs::msg::Bool::SharedPtr msg) {
   if (!msg->data && init_ok_) { // init_ok_ チェックは原因7対応も兼ねる
     pir_detected_.store(false);
-    // PIR reporting を再トリガー: SB612Bが現在HIGHなら直後にDIGITAL_REPORTが届く
-    // これによりHIGH保持中の再入場でエッジが消失する問題を解消する
+    // PIR reporting を再トリガーしてHIGH保持中の再入場でのエッジ消失を解消する
     if (board_) {
-      uint8_t cmd[5] = {4, CMD_SET_PIN_MODE, static_cast<uint8_t>(PIR_PIN), PIN_MODE_INPUT,
-                        REPORTING_ENABLED};
-      board_->retrigger_pir_reporting(cmd);
+      board_->retrigger_pir_reporting();
     }
     RCLCPP_INFO(get_logger(), "px3: WATCH resumed → pir_detected_ reset + PIR re-triggered");
   }
-}
-
-void TelemetrixSerial::retrigger_pir_reporting(const uint8_t cmd[5]) {
-  std::lock_guard<std::mutex> lk(write_mtx_);
-  ::write(fd_, cmd, 5);
 }
 
 } // namespace px3_embedded

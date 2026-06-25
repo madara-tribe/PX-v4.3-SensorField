@@ -68,14 +68,17 @@ public:
   // ----- PIR setup -----
   // SET_PIN_MODE で指定ピンを digital input + reporting 有効にする
   void set_pir_pin(uint8_t pin, PirCallback cb);
-  // PIR reporting を再トリガーする（WATCH復帰時のHIGH保持状態リカバリ用）
-  void retrigger_pir_reporting(const uint8_t cmd[5]);
+  // PIR reporting を再トリガーする（WATCH復帰時のHIGH保持状態リカバリ用）。
+  // set_pir_pin() で設定したピンに対して SET_PIN_MODE を再送する。
+  void retrigger_pir_reporting();
   void shutdown();
 
 private:
   void open_port();
   void write_all(const uint8_t* data, size_t len);
   void send_command(const std::vector<uint8_t>& cmd_without_len);
+  // SET_PIN_MODE (digital input + reporting有効) を指定ピンに送信する
+  void send_set_pin_mode(uint8_t pin);
 
   // read_loop: DIGITAL_REPORT を待ち受けてコールバックを呼ぶ
   void start_read_loop();
@@ -87,6 +90,7 @@ private:
   std::string port_;
   int baudrate_{115200};
   int fd_{-1};
+  uint8_t pir_pin_{0}; // set_pir_pin() で設定したPIRピン（再トリガー用に保持）
 
   // write 側ロック
   std::mutex write_mtx_;
