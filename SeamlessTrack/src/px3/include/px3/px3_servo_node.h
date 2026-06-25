@@ -69,7 +69,8 @@ public:
   // ----- PIR setup -----
   // SET_PIN_MODE で指定ピンを digital input + reporting 有効にする
   void set_pir_pin(uint8_t pin, PirCallback cb);
-
+  // PIR reporting を再トリガーする（WATCH復帰時のHIGH保持状態リカバリ用）
+  void retrigger_pir_reporting(const uint8_t cmd[5]);
   void shutdown();
 
 private:
@@ -131,6 +132,7 @@ private:
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr pir_state_pub_;
 
   // PIR ステート（デバウンス用）
+  bool init_ok_{false};  // 初期化完了フラグ（起動直後の誤リセット抑制用）
   std::atomic<bool> pir_detected_{false};
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr px_wakeup_sub_;
 };
