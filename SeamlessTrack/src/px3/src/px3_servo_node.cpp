@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <stdexcept>
 
@@ -102,6 +103,9 @@ void TelemetrixSerial::send_set_pin_mode(uint8_t pin) {
   uint8_t cmd[5] = {4, CMD_SET_PIN_MODE, pin, PIN_MODE_INPUT, REPORTING_ENABLED};
   std::lock_guard<std::mutex> lk(write_mtx_);
   ::write(fd_, cmd, sizeof(cmd));
+  // [診断ログ] SET_PIN_MODE を送ったピンを出力する。
+  // retrigger_pir_reporting() 経由時に pin が正しい値（PIR_PIN=2）かを確認するため。
+  fprintf(stderr, "[px3/serial] SET_PIN_MODE sent for pin=%d\n", static_cast<int>(pin));
 }
 
 // PIR reporting を再トリガー: set_pir_pin() で設定したピンに SET_PIN_MODE を再送する。
@@ -245,6 +249,12 @@ void TelemetrixSerial::process_report(const uint8_t* frame, uint8_t len) {
     return;
   const uint8_t report_type = frame[0];
 
+  // [診断ログ] 受信したレポート種別を標準エラーに出力する（TelemetrixSerialはROS
+  // loggerを持たない）。 再入場時に DIGITAL(=2)
+  // が届いているか、別種別ばかりか、何も来ないかを切り分けるため。
+  fprintf(stderr, "[px3/serial] report_type=%d len=%d\n", static_cast<int>(report_type),
+          static_cast<int>(len));
+
   switch (report_type) {
   case REPORT_DIGITAL:
     // [DIGITAL_REPORT, pin, value]
@@ -363,6 +373,11 @@ void Px3ServoNode::on_angle(const custom_msgs::msg::AbsResult::SharedPtr msg) {
 void Px3ServoNode::on_pir_change(uint8_t /*pin*/, uint8_t value) {
   const bool new_state = (value != 0);
   const bool old_state = pir_detected_.exchange(new_state);
+  // [診断ログ] Arduinoから届いた生の値と、エッジ判定結果を毎回出力する。
+  // 再入場時にこのログが出れば「Arduinoは反応している」、出なければ「DIGITAL_REPORT未達」と切り分け可能。
+  RCLCPP_INFO(get_logger(), "px3: on_pir_change value=%d (old=%d new=%d, edge=%s)", value,
+              static_cast<int>(old_state), static_cast<int>(new_state),
+              (new_state != old_state) ? "YES" : "no");
   if (new_state == old_state)
     return; // 変化なし → 無視（デバウンス兼用）
 
