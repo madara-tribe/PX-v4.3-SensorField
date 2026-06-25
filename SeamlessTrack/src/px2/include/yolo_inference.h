@@ -25,7 +25,6 @@ struct Result {
     obj_id = obj_id_;
     accuracy = accuracy_;
   }
-
 };
 
 class YoloDetect {
