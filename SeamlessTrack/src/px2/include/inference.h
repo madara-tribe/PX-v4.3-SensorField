@@ -80,6 +80,7 @@ private:
 
   // Camera settings
   // watch_*: WATCH ループのスロットリング用（解像度は変更しない）
+  // NOTE: watch_width_/watch_height_ は現状未使用（パラメータ受け口のみ）。watch_fps_ のみ使用。
   int watch_width_ = 320;
   int watch_height_ = 240;
   double watch_fps_ = 10.0;
@@ -109,15 +110,15 @@ private:
   int lost_max_frames_ = 15;
   bool save_frames_ = false;
 
-  bool first_detect_frame_{true}; // 追加：DETECT遷移直後の初回フレームフラグ
+  bool first_detect_frame_{true}; // DETECT遷移直後の初回フレームフラグ
   static constexpr double kMinBoxArea = 1.0;
   static constexpr double kTargetYRatio = 0.5;
   // SERVO_ARRIVAL_WAIT_MS (30ms, px3_servo_node.h) + ROS通信マージン (20ms)
   static constexpr int kAckTimeoutMs = 50;
-  static constexpr double kYawDeadZoneDeg = 1.5;   // 追加
-  static constexpr double kPitchDeadZoneDeg = 1.5; // 追加
+  static constexpr double kYawDeadZoneDeg = 1.5;
+  static constexpr double kPitchDeadZoneDeg = 1.5;
 
-  double MAX_STEP = 3.0;
+  double max_step_deg_ = 3.0;
   double kp_yaw_ = 0.3;
   double kd_yaw_ = 0.2;
   double kp_pitch_ = 0.3;

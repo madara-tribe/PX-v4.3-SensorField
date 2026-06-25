@@ -37,7 +37,6 @@ inline constexpr uint8_t CMD_SERVO_ATTACH = 7;
 inline constexpr uint8_t CMD_SERVO_WRITE = 8;
 inline constexpr uint8_t CMD_SERVO_DETACH = 9;
 inline constexpr uint8_t CMD_SET_PIN_MODE = 1;
-inline constexpr uint8_t CMD_ARE_U_THERE = 6;
 
 // Telemetrix レポート
 inline constexpr uint8_t REPORT_DIGITAL = 2; // DIGITAL_REPORT

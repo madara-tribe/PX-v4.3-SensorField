@@ -1,3 +1,5 @@
+#pragma once
+
 #include <cstring>
 #include <iostream>
 #include <onnxruntime/core/session/onnxruntime_cxx_api.h>
@@ -5,11 +7,9 @@
 #include <string>
 #include <vector>
 
-extern std::vector<std::string> classNames; // Use extern to declare the variable
+extern std::vector<std::string> kCocoClassNames; // COCO 80クラス名（yolo_inference.cppで定義）
 
-enum TrackingMode { SINGLE, GROUP };
-
-typedef struct Result {
+struct Result {
   int x1;
   int x2;
   int y1;
@@ -26,7 +26,7 @@ typedef struct Result {
     accuracy = accuracy_;
   }
 
-} result_t;
+};
 
 class YoloDetect {
 public:
@@ -42,16 +42,12 @@ private:
   Ort::SessionOptions sessionOptions;
   Ort::Env env;
   Ort::Session* session;
-  Ort::RunOptions run_options;
   int numthreads = 0;
   const char* input_node_name = "images";
   const char* output_node_name = "output";
 
-  TrackingMode tracking_mode = SINGLE; // default
   int pad_size_y;
   int pad_size_x;
   int model_width_after_padding;
   int model_height_after_padding;
-
-  int track_id = -1; // added for SORT ID
 };

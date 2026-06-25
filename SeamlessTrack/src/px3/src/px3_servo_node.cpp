@@ -363,11 +363,8 @@ void Px3ServoNode::on_pir_change(uint8_t /*pin*/, uint8_t value) {
   std_msgs::msg::Bool msg;
   msg.data = new_state;
   pir_state_pub_->publish(msg);
-
-  // ログは RCLCPP_INFO_STREAM を避け、printf 系を使う
-  // (read スレッドから logger を呼ぶと稀に問題になるため)
-  // 必要なら get_logger() でも問題は出ないケースが多いが保守的に扱う
 }
+
 // px2 がWATCHモードに復帰したとき /px_wakeup=false を受信する。
 // pir_detected_ を false にリセットして次の PIR エッジ検知を確実に発火させる。
 void Px3ServoNode::on_watch_resumed(const std_msgs::msg::Bool::SharedPtr msg) {
@@ -383,6 +380,7 @@ void Px3ServoNode::on_watch_resumed(const std_msgs::msg::Bool::SharedPtr msg) {
     RCLCPP_INFO(get_logger(), "px3: WATCH resumed → pir_detected_ reset + PIR re-triggered");
   }
 }
+
 void TelemetrixSerial::retrigger_pir_reporting(const uint8_t cmd[5]) {
   std::lock_guard<std::mutex> lk(write_mtx_);
   ::write(fd_, cmd, 5);

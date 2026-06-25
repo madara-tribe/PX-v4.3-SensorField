@@ -4,7 +4,6 @@
 //  WATCH モード : PIR wakeup を待機。フレームは読み捨て。
 //  DETECT_TRACK : YOLO 推論 → PD 制御 → /inference publish
 // ============================================================
-//
 #include "inference.h"
 #include "px3/px3_servo_node.h"
 
@@ -47,7 +46,7 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   y_center_deg_ = declare_parameter<double>("y_center_deg", 90.0);
 
   // PD controller gains and step limit — tunable via launch arguments
-  MAX_STEP = declare_parameter<double>("max_step_deg", 3.0);
+  max_step_deg_ = declare_parameter<double>("max_step_deg", 3.0);
   kp_yaw_ = declare_parameter<double>("kp_yaw", 0.3);
   kd_yaw_ = declare_parameter<double>("kd_yaw", 0.2);
   kp_pitch_ = declare_parameter<double>("kp_pitch", 0.3);
@@ -56,7 +55,7 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   // -------------------- axis controller --------------------
   yaw_axis_.Kp = kp_yaw_;
   yaw_axis_.Kd = kd_yaw_;
-  yaw_axis_.max_step_deg = MAX_STEP;
+  yaw_axis_.max_step_deg = max_step_deg_;
   yaw_axis_.center_deg = x_center_deg_;
   yaw_axis_.min_deg = x_min_;
   yaw_axis_.max_deg = x_max_;
@@ -65,7 +64,7 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
 
   pitch_axis_.Kp = kp_pitch_;
   pitch_axis_.Kd = kd_pitch_;
-  pitch_axis_.max_step_deg = MAX_STEP;
+  pitch_axis_.max_step_deg = max_step_deg_;
   pitch_axis_.center_deg = y_center_deg_;
   pitch_axis_.min_deg = y_min_;
   pitch_axis_.max_deg = y_max_;
@@ -164,7 +163,7 @@ void OnnxInferenceNode::enterWatchMode() {
 void OnnxInferenceNode::enterDetectTrackMode() {
   mode_ = Mode::DETECT_TRACK;
   no_det_frames_ = 0;
-  first_detect_frame_ = true; // 追加
+  first_detect_frame_ = true;
   yaw_axis_.reset(0.0);
   pitch_axis_.reset(0.0);
 
@@ -255,7 +254,7 @@ void OnnxInferenceNode::runPipelineLoop() {
 
   int frame_id = 0;
   cv::Mat frame;
-  auto t_prev = std::chrono::steady_clock::now(); // 追加
+  auto t_prev = std::chrono::steady_clock::now();
 
   while (rclcpp::ok() && cap_.read(frame)) {
     if (frame.empty())
