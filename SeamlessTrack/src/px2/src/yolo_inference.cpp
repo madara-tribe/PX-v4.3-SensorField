@@ -26,7 +26,8 @@ std::vector<std::string> kCocoClassNames = {
 
 std::string kTargetClass = "person";
 
-YoloDetect::YoloDetect(const std::string& modelPath) {
+YoloDetect::YoloDetect(const std::string& modelPath, float conf_threshold)
+    : conf_threshold_(conf_threshold) {
   sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
   sessionOptions.SetIntraOpNumThreads(numthreads);
   if (!WARNING) {
@@ -56,6 +57,11 @@ std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize,
 
     (void)confidence;
     if (kCocoClassNames.at(classPrediction) == kTargetClass) {
+      // 信頼度しきい値未満の検出は誤検出として破棄する。
+      // （これがないと背景の低信頼度な誤検出を追い続けてDETECTから抜けられなくなる）
+      if (accuracy < conf_threshold_) {
+        continue;
+      }
       // Coords should be scaled to the original image. The coords from the model are relative to
       // the model's input height and width.
       x1 = unpadCoord(x1, pad_size_x, model_width_after_padding, originalImageSize.width);
@@ -63,6 +69,10 @@ std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize,
       y1 = unpadCoord(y1, pad_size_y, model_height_after_padding, originalImageSize.height);
       y2 = unpadCoord(y2, pad_size_y, model_height_after_padding, originalImageSize.height);
       cv::Rect clipped = clipBox(x1, y1, x2, y2, originalImageSize.width, originalImageSize.height);
+
+      // 採用した検出のaccuracyを出力する（しきい値チューニング用）。
+      std::cout << "[yolo] accepted detection accuracy=" << accuracy
+                << " (threshold=" << conf_threshold_ << ")" << std::endl;
 
       Result result(clipped.x, clipped.x + clipped.width, clipped.y, clipped.y + clipped.height,
                     classPrediction, accuracy);

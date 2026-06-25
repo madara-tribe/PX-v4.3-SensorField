@@ -35,6 +35,7 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
 
   lost_max_frames_ = declare_parameter<int>("lost_max_frames", 15);
   save_frames_ = declare_parameter<bool>("save_frames", false);
+  const double conf_threshold = declare_parameter<double>("conf_threshold", 0.25);
 
   x_max_ = declare_parameter<double>("xmax", 180.0);
   x_min_ = declare_parameter<double>("xmin", 0.0);
@@ -137,7 +138,8 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
     throw std::runtime_error("Calibration not loaded");
   }
 
-  yolo_ = std::make_unique<YoloDetect>(pkg_path + std::string(ONNX_YOLO_PATH));
+  yolo_ = std::make_unique<YoloDetect>(pkg_path + std::string(ONNX_YOLO_PATH),
+                                       static_cast<float>(conf_threshold));
 
   timer_ = create_wall_timer(50ms, std::bind(&OnnxInferenceNode::callbackInference, this));
 }

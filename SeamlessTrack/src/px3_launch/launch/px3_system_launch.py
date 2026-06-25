@@ -24,6 +24,7 @@ def generate_launch_description():
     arg_watch_f = DeclareLaunchArgument("watch_fps", default_value="10.0")
     arg_lost = DeclareLaunchArgument("lost_max_frames", default_value="15")
     arg_save = DeclareLaunchArgument("save_frames", default_value="false")
+    arg_conf = DeclareLaunchArgument("conf_threshold", default_value="0.25")
     # arg_prepro_use = DeclareLaunchArgument("preprocess_enable", default_value="true")
     arg_active_w = DeclareLaunchArgument("active_width", default_value="1920")
     arg_active_h = DeclareLaunchArgument("active_height", default_value="1080")
@@ -67,6 +68,9 @@ def generate_launch_description():
                     LaunchConfiguration("lost_max_frames"), value_type=int
                 ),
                 "save_frames": ParameterValue(LaunchConfiguration("save_frames"), value_type=bool),
+                "conf_threshold": ParameterValue(
+                    LaunchConfiguration("conf_threshold"), value_type=float
+                ),
                 # "preprocess_enable": ParameterValue(
                 #    LaunchConfiguration("preprocess_enable"), value_type=bool
                 # ),
@@ -134,6 +138,7 @@ def generate_launch_description():
             arg_watch_f,
             arg_lost,
             arg_save,
+            arg_conf,
             # arg_prepro_use,
             arg_active_w,
             arg_active_h,
