@@ -132,7 +132,7 @@ private:
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr pir_state_pub_;
 
   // PIR ステート（デバウンス用）
-  bool init_ok_{false};  // 初期化完了フラグ（起動直後の誤リセット抑制用）
+  bool init_ok_{false}; // 初期化完了フラグ（起動直後の誤リセット抑制用）
   std::atomic<bool> pir_detected_{false};
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr px_wakeup_sub_;
 };

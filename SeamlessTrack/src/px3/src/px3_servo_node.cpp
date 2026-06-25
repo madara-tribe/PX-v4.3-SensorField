@@ -301,7 +301,7 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions& options) : Node("px3", opt
     RCLCPP_INFO(get_logger(), "px3: PIR D%d configured (reporting ON)", pir_pin);
 
     init_ok = true;
-    init_ok_ = true;  // メンバフラグもセット（on_watch_resumedのガード用）
+    init_ok_ = true; // メンバフラグもセット（on_watch_resumedのガード用）
     RCLCPP_INFO(get_logger(), "px3: serial OK (servo + PIR)");
 
   } catch (const std::exception& e) {
@@ -371,14 +371,13 @@ void Px3ServoNode::on_pir_change(uint8_t /*pin*/, uint8_t value) {
 // px2 がWATCHモードに復帰したとき /px_wakeup=false を受信する。
 // pir_detected_ を false にリセットして次の PIR エッジ検知を確実に発火させる。
 void Px3ServoNode::on_watch_resumed(const std_msgs::msg::Bool::SharedPtr msg) {
-  if (!msg->data && init_ok_) {  // init_ok_ チェックは原因7対応も兼ねる
+  if (!msg->data && init_ok_) { // init_ok_ チェックは原因7対応も兼ねる
     pir_detected_.store(false);
     // PIR reporting を再トリガー: SB612Bが現在HIGHなら直後にDIGITAL_REPORTが届く
     // これによりHIGH保持中の再入場でエッジが消失する問題を解消する
     if (board_) {
-      uint8_t cmd[5] = {4, CMD_SET_PIN_MODE,
-                        static_cast<uint8_t>(PIR_PIN),
-                        PIN_MODE_INPUT, REPORTING_ENABLED};
+      uint8_t cmd[5] = {4, CMD_SET_PIN_MODE, static_cast<uint8_t>(PIR_PIN), PIN_MODE_INPUT,
+                        REPORTING_ENABLED};
       board_->retrigger_pir_reporting(cmd);
     }
     RCLCPP_INFO(get_logger(), "px3: WATCH resumed → pir_detected_ reset + PIR re-triggered");
