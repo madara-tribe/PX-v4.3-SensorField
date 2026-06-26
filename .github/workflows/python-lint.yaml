@@ -2,15 +2,39 @@ name: python-lint
 
 on:
   push:
-    branches: [main, stable, eval/stable]          # adjust
+    branches: [main, day/pattern-A, day/pattern-B, night/pattern-C]
+    paths:
+      - "calibration/**/*.py"
+      - "ci_checks/**/*.py"
+      - "SeamlessTrack/src/px3_launch/**/*.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/python-lint.yaml"
   pull_request:
-    branches: [main, stable, eval/stable]          # adjust (PR base branches)
+    branches: [main, day/pattern-A, day/pattern-B, night/pattern-C]
+    paths:
+      - "calibration/**/*.py"
+      - "ci_checks/**/*.py"
+      - "SeamlessTrack/src/px3_launch/**/*.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/python-lint.yaml"
+  workflow_dispatch:
+
+concurrency:
+  group: python-lint-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  ruff:
+  ruff-and-unit-tests:
+    name: ruff-and-unit-tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
@@ -18,14 +42,19 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"       # adjust to your project
+          python-version: "3.12"
 
-      # If you have uv.lock, prefer --frozen for reproducibility
-      - name: Install dependencies
+      - name: Install locked dependencies
         run: uv sync --frozen
 
       - name: Ruff format check
-        run: uv run ruff format --check .
+        run: |
+          uv run ruff format --check             calibration             ci_checks             SeamlessTrack/src/px3_launch
 
       - name: Ruff lint
-        run: uv run ruff check .
+        run: |
+          uv run ruff check             calibration             ci_checks             SeamlessTrack/src/px3_launch
+
+      - name: Parameter checker unit tests
+        run: |
+          uv run python -m unittest discover             -s ci_checks/tests             -p "test_*.py"             -v
