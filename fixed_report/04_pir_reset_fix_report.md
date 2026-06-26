@@ -4,14 +4,15 @@
 **対象ブランチ**: Pattern-B-test1  
 **修正ID**: MG（PIR edge detection fix）
 
+> **統合時の注記**: 元ファイル名は `test2-fix_pir_reset_report.md` だったが、本文ヘッダーの記載（Pattern-B-test1）が正しいブランチであることをユーザーに確認済み。ファイル名の"test2"はリネーム時の誤表記であり、本ファイルは test1 期の成果物として整理する。
+
 ---
 
 ## 1. 概要
 
 ### 問題
 
-DETECT モードが `lost_max_frames_` によって強制終了し WATCH モードへ復帰した直後に、  
-人間が再度カメラ範囲に入っても **サーボが反応しない** 現象が発生した。
+DETECT モードが `lost_max_frames_` によって強制終了し WATCH モードへ復帰した直後に、人間が再度カメラ範囲に入っても **サーボが反応しない** 現象が発生した。
 
 ### 根本原因
 
@@ -28,12 +29,7 @@ void Px3ServoNode::on_pir_change(uint8_t /*pin*/, uint8_t value) {
 }
 ```
 
-DETECT 継続中に人間がカメラ視野外に出た場合でも、PIR センサー（SB612B）の  
-保持時間特性により **PIR 出力が HIGH のまま維持される** ことがある。  
-この状態で `lost_max_frames_` に達して WATCH 復帰すると、`pir_detected_` は  
-`true` のまま残存する。その後、人間が再入場しても PIR は HIGH→HIGH（変化なし）  
-となり `on_pir_change` がスキップされ、`/pir/state` が publish されない。  
-結果として `watch_node` が wakeup を発火できず、サーボが動かない。
+DETECT 継続中に人間がカメラ視野外に出た場合でも、PIR センサー（SB612B）の保持時間特性により **PIR 出力が HIGH のまま維持される** ことがある。この状態で `lost_max_frames_` に達して WATCH 復帰すると、`pir_detected_` は `true` のまま残存する。その後、人間が再入場しても PIR は HIGH→HIGH（変化なし）となり `on_pir_change` がスキップされ、`/pir/state` が publish されない。結果として `watch_node` が wakeup を発火できず、サーボが動かない。
 
 ### 発生シーケンス（問題あり）
 
@@ -116,8 +112,6 @@ private:
   void on_watch_resumed(const std_msgs::msg::Bool::SharedPtr msg);
 ```
 
----
-
 #### 変更箇所 2 — `px_wakeup_sub_` メンバ変数を追加
 
 **位置**: `private` メンバ変数ブロック、`pir_detected_` の直後（133行目に追加）
@@ -170,29 +164,12 @@ private:
 }
 ```
 
----
-
 #### 変更箇所 4 — `on_watch_resumed()` メソッド実装を追加
 
 **位置**: `on_pir_change()` の直後、`} // namespace px3_embedded` の直前（368行目に追加）
 
 ```cpp
-// 変更前
-  // ログは RCLCPP_INFO_STREAM を避け、printf 系を使う
-  // (read スレッドから logger を呼ぶと稀に問題になるため)
-  // 必要なら get_logger() でも問題は出ないケースが多いが保守的に扱う
-}
-
-} // namespace px3_embedded
-```
-
-```cpp
 // 変更後
-  // ログは RCLCPP_INFO_STREAM を避け、printf 系を使う
-  // (read スレッドから logger を呼ぶと稀に問題になるため)
-  // 必要なら get_logger() でも問題は出ないケースが多いが保守的に扱う
-}
-
 // px2 が WATCH モードに復帰したとき /px_wakeup=false を受信する。
 // pir_detected_ を false にリセットして次の PIR エッジ検知を確実に発火させる。
 // 【背景】DETECT 中に lost_max_frames_ で強制 WATCH 復帰した場合、
@@ -223,20 +200,10 @@ void Px3ServoNode::on_watch_resumed(const std_msgs::msg::Bool::SharedPtr msg) {
 
 ## 5. 設計上の注意点
 
-- `/px_wakeup` の QoS は既存の `watch_node` / `px2` と同一の  
-  `transient_local / reliable / KeepLast(1)` を使用する。  
-  これにより px3 が後から起動した場合でも最新の状態を受信できる。
-
-- `on_watch_resumed()` は ROS executor スレッドから呼ばれる。  
-  `pir_detected_` は `std::atomic<bool>` のため排他制御は不要。
-
-- `on_pir_change()` は read_loop スレッドから呼ばれる。  
-  `pir_detected_.store(false)` はアトミック操作のためスレッド競合は発生しない。  
-  最悪ケースとして `on_watch_resumed` のリセットと `on_pir_change` の書き込みが  
-  同時に発生しても、次の PIR エッジで正しく発火するため実害はない。
-
-- `inference.cpp` の `enterWatchMode()` はすでに `publishWakeup(false)` を  
-  呼んでいるため、**px2 側への変更は不要**。
+- `/px_wakeup` の QoS は既存の `watch_node` / `px2` と同一の `transient_local / reliable / KeepLast(1)` を使用する。これにより px3 が後から起動した場合でも最新の状態を受信できる。
+- `on_watch_resumed()` は ROS executor スレッドから呼ばれる。`pir_detected_` は `std::atomic<bool>` のため排他制御は不要。
+- `on_pir_change()` は read_loop スレッドから呼ばれる。`pir_detected_.store(false)` はアトミック操作のためスレッド競合は発生しない。最悪ケースとして `on_watch_resumed` のリセットと `on_pir_change` の書き込みが同時に発生しても、次の PIR エッジで正しく発火するため実害はない。
+- `inference.cpp` の `enterWatchMode()` はすでに `publishWakeup(false)` を呼んでいるため、**px2 側への変更は不要**。
 
 ---
 
@@ -247,3 +214,9 @@ void Px3ServoNode::on_watch_resumed(const std_msgs::msg::Bool::SharedPtr msg) {
 | DETECT中に `lost_max_frames_` 到達→WATCH復帰→即再入場 | サーボ不動（PIRエッジなし） | 正常追従（pir_detected_リセット済み） |
 | DETECT中に人が完全に立ち去りPIR LOW後→再入場 | 正常（もともとエッジあり） | 変わらず正常 |
 | 通常のWATCH待機中→初回入場 | 正常 | 変わらず正常 |
+
+---
+
+## 7. 後続作業への接続（統合時の注記）
+
+本修正（MG fix）で導入した `on_watch_resumed()` は、後続の `docA_tracking_failure_analysis.md`（Pattern-B-test2, 2026-06-11, 修正4-1）にて、**PIR reporting の再トリガー機能（`retrigger_pir_reporting()`）を追加する形で拡張されている**。MG fixは「リセットのみ」、修正4-1は「リセット＋能動的な再トリガー」という関係であり、本修正が土台となっている。
