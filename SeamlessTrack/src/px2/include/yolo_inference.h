@@ -1,3 +1,5 @@
+#pragma once
+
 #include <cstring>
 #include <iostream>
 #include <onnxruntime/core/session/onnxruntime_cxx_api.h>
@@ -5,11 +7,9 @@
 #include <string>
 #include <vector>
 
-extern std::vector<std::string> classNames; // Use extern to declare the variable
+extern std::vector<std::string> kCocoClassNames; // COCO 80クラス名（yolo_inference.cppで定義）
 
-enum TrackingMode { SINGLE, GROUP };
-
-typedef struct Result {
+struct Result {
   int x1;
   int x2;
   int y1;
@@ -25,12 +25,12 @@ typedef struct Result {
     obj_id = obj_id_;
     accuracy = accuracy_;
   }
-
-} result_t;
+};
 
 class YoloDetect {
 public:
-  YoloDetect(const std::string& modelPath);
+  // conf_threshold: 検出採用の信頼度しきい値。これ未満のaccuracyの検出は破棄する。
+  YoloDetect(const std::string& modelPath, float conf_threshold = 0.25f);
   cv::Mat drawBoundingBox(cv::Mat& image, std::vector<Result>& resultVector);
   cv::Mat preprocess(cv::Mat& image, int model_input_width, int model_input_height);
   std::vector<Result> postprocess(cv::Size originalImageSize,
@@ -39,19 +39,19 @@ public:
   cv::Rect clipBox(float x1, float y1, float x2, float y2, int imageWidth, int imageHeight);
 
 private:
+  // パディング除去 + 元画像サイズへのスケール変換ヘルパー
+  static float unpadCoord(float v, int pad, int model_size_after_padding, int original_size);
+
+  float conf_threshold_ = 0.25f; // 検出採用の信頼度しきい値
   Ort::SessionOptions sessionOptions;
   Ort::Env env;
   Ort::Session* session;
-  Ort::RunOptions run_options;
   int numthreads = 0;
   const char* input_node_name = "images";
   const char* output_node_name = "output";
 
-  TrackingMode tracking_mode = SINGLE; // default
   int pad_size_y;
   int pad_size_x;
   int model_width_after_padding;
   int model_height_after_padding;
-
-  int track_id = -1; // added for SORT ID
 };

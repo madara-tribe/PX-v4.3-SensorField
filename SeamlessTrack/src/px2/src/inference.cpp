@@ -4,7 +4,6 @@
 //  WATCH モード : PIR wakeup を待機。フレームは読み捨て。
 //  DETECT_TRACK : YOLO 推論 → PD 制御 → /inference publish
 // ============================================================
-
 #include "inference.h"
 #include "px3/px3_servo_node.h"
 
@@ -28,8 +27,6 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   // -------------------- parameters --------------------
   device_path = declare_parameter<std::string>("device_path", "/dev/video0");
 
-  watch_width_ = declare_parameter<int>("watch_width", 320);
-  watch_height_ = declare_parameter<int>("watch_height", 240);
   watch_fps_ = declare_parameter<double>("watch_fps", 10.0);
 
   active_width_ = declare_parameter<int>("active_width", 1920);
@@ -38,6 +35,7 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
 
   lost_max_frames_ = declare_parameter<int>("lost_max_frames", 15);
   save_frames_ = declare_parameter<bool>("save_frames", false);
+  const double conf_threshold = declare_parameter<double>("conf_threshold", 0.25);
 
   x_max_ = declare_parameter<double>("xmax", 180.0);
   x_min_ = declare_parameter<double>("xmin", 0.0);
@@ -47,25 +45,25 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   y_center_deg_ = declare_parameter<double>("y_center_deg", 90.0);
 
   // PD controller gains and step limit — tunable via launch arguments
-  MAX_STEP = declare_parameter<double>("max_step_deg", 3.0);
-  kp_yaw_ = declare_parameter<double>("kp_yaw", 0.3);
-  kd_yaw_ = declare_parameter<double>("kd_yaw", 0.2);
-  kp_pitch_ = declare_parameter<double>("kp_pitch", 0.3);
-  kd_pitch_ = declare_parameter<double>("kd_pitch", 0.2);
+  const double max_step_deg = declare_parameter<double>("max_step_deg", 3.0);
+  const double kp_yaw = declare_parameter<double>("kp_yaw", 0.3);
+  const double kd_yaw = declare_parameter<double>("kd_yaw", 0.2);
+  const double kp_pitch = declare_parameter<double>("kp_pitch", 0.3);
+  const double kd_pitch = declare_parameter<double>("kd_pitch", 0.2);
 
   // -------------------- axis controller --------------------
-  yaw_axis_.Kp = kp_yaw_;
-  yaw_axis_.Kd = kd_yaw_;
-  yaw_axis_.max_step_deg = MAX_STEP;
+  yaw_axis_.Kp = kp_yaw;
+  yaw_axis_.Kd = kd_yaw;
+  yaw_axis_.max_step_deg = max_step_deg;
   yaw_axis_.center_deg = x_center_deg_;
   yaw_axis_.min_deg = x_min_;
   yaw_axis_.max_deg = x_max_;
   yaw_axis_.validate("yaw_axis");
   yaw_axis_.reset(0.0);
 
-  pitch_axis_.Kp = kp_pitch_;
-  pitch_axis_.Kd = kd_pitch_;
-  pitch_axis_.max_step_deg = MAX_STEP;
+  pitch_axis_.Kp = kp_pitch;
+  pitch_axis_.Kd = kd_pitch;
+  pitch_axis_.max_step_deg = max_step_deg;
   pitch_axis_.center_deg = y_center_deg_;
   pitch_axis_.min_deg = y_min_;
   pitch_axis_.max_deg = y_max_;
@@ -140,7 +138,8 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
     throw std::runtime_error("Calibration not loaded");
   }
 
-  yolo_ = std::make_unique<YoloDetect>(pkg_path + std::string(ONNX_YOLO_PATH));
+  yolo_ = std::make_unique<YoloDetect>(pkg_path + std::string(ONNX_YOLO_PATH),
+                                       static_cast<float>(conf_threshold));
 
   timer_ = create_wall_timer(50ms, std::bind(&OnnxInferenceNode::callbackInference, this));
 }
@@ -164,7 +163,7 @@ void OnnxInferenceNode::enterWatchMode() {
 void OnnxInferenceNode::enterDetectTrackMode() {
   mode_ = Mode::DETECT_TRACK;
   no_det_frames_ = 0;
-  first_detect_frame_ = true; // 追加
+  first_detect_frame_ = true;
   yaw_axis_.reset(0.0);
   pitch_axis_.reset(0.0);
 
@@ -177,28 +176,25 @@ bool OnnxInferenceNode::wait_for_ack_ms(int timeout_ms) {
   return ack_cv_.wait_for(lk, std::chrono::milliseconds(timeout_ms), [this] { return ack_ready_; });
 }
 
-void OnnxInferenceNode::computeYawDeg(const cv::Rect2d& box, double dt) {
+// 軸指定でPD制御を計算する。YAW/PITCHで対象軸・誤差関数・サーボ変数を切り替える。
+void OnnxInferenceNode::computeAxisDeg(Axis axis, const cv::Rect2d& box, double dt) {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
-  const double target_x = active_width_ / 2.0;
-  const cv::Point2f p_tgt((float)target_x, p_meas.y);
 
-  const double yaw_rad = control::yawErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
-  servo_x_deg_ = yaw_axis_.updateFromErrorRad(yaw_rad, dt);
-
-  RCLCPP_INFO(get_logger(), "yaw_rad=%.3f | err_deg=%.2f | servo_x_deg_=%.2f", yaw_rad,
-              yaw_axis_.prev_err_deg, servo_x_deg_);
-}
-
-void OnnxInferenceNode::computePitchDeg(const cv::Rect2d& box, double dt) {
-  const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
-  const double target_y_local = active_height_ * kTargetYRatio;
-  const cv::Point2f p_tgt(p_meas.x, (float)target_y_local);
-
-  const double pitch_rad = control::pitchErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
-  servo_y_deg_ = pitch_axis_.updateFromErrorRad(pitch_rad, dt);
-
-  RCLCPP_INFO(get_logger(), "pitch_rad=%.3f | err_deg=%.2f | servo_y_deg_=%.2f", pitch_rad,
-              pitch_axis_.prev_err_deg, servo_y_deg_);
+  if (axis == Axis::YAW) {
+    // 目標は画像中央X、Yは現在位置を維持（横方向のみ補正）
+    const cv::Point2f p_tgt(static_cast<float>(active_width_ / 2.0), p_meas.y);
+    const double yaw_rad = control::yawErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
+    servo_x_deg_ = yaw_axis_.updateFromErrorRad(yaw_rad, dt);
+    RCLCPP_INFO(get_logger(), "yaw_rad=%.3f | err_deg=%.2f | servo_x_deg_=%.2f", yaw_rad,
+                yaw_axis_.prev_err_deg, servo_x_deg_);
+  } else {
+    // 目標は画像高さ*kTargetYRatio、Xは現在位置を維持（縦方向のみ補正）
+    const cv::Point2f p_tgt(p_meas.x, static_cast<float>(active_height_ * kTargetYRatio));
+    const double pitch_rad = control::pitchErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
+    servo_y_deg_ = pitch_axis_.updateFromErrorRad(pitch_rad, dt);
+    RCLCPP_INFO(get_logger(), "pitch_rad=%.3f | err_deg=%.2f | servo_y_deg_=%.2f", pitch_rad,
+                pitch_axis_.prev_err_deg, servo_y_deg_);
+  }
 }
 
 void OnnxInferenceNode::publishState(float yaw_deg, float pitch_deg) {
@@ -255,7 +251,7 @@ void OnnxInferenceNode::runPipelineLoop() {
 
   int frame_id = 0;
   cv::Mat frame;
-  auto t_prev = std::chrono::steady_clock::now(); // 追加
+  auto t_prev = std::chrono::steady_clock::now();
 
   while (rclcpp::ok() && cap_.read(frame)) {
     if (frame.empty())
@@ -303,8 +299,8 @@ void OnnxInferenceNode::runPipelineLoop() {
       const double effective_dt = first_detect_frame_ ? 0.0 : dt;
       first_detect_frame_ = false;
 
-      computeYawDeg(box, effective_dt);
-      computePitchDeg(box, effective_dt);
+      computeAxisDeg(Axis::YAW, box, effective_dt);
+      computeAxisDeg(Axis::PITCH, box, effective_dt);
       // 両軸ともdead zone内ならサーボコマンドを発行しない
       const bool yaw_in_dead = std::abs(yaw_axis_.prev_err_deg) < kYawDeadZoneDeg;
       const bool pitch_in_dead = std::abs(pitch_axis_.prev_err_deg) < kPitchDeadZoneDeg;
@@ -312,8 +308,7 @@ void OnnxInferenceNode::runPipelineLoop() {
         publishState(static_cast<float>(servo_x_deg_), static_cast<float>(servo_y_deg_));
       }
       // Detection log: bboxセンターと画像中央のズレを出力
-      const cv::Point2f bbox_center(static_cast<float>(box.x + box.width / 2.0),
-                                    static_cast<float>(box.y + box.height / 2.0));
+      const cv::Point2f bbox_center = vision::bbox::bboxCenter(box);
       const cv::Point2f img_center(static_cast<float>(active_width_ / 2.0),
                                    static_cast<float>(active_height_ / 2.0));
       const float dist = cv::norm(bbox_center - img_center);

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <stdexcept>
 
@@ -88,17 +89,29 @@ void TelemetrixSerial::servo_detach(uint8_t pin) {
 // ------------------------------------------------------------
 void TelemetrixSerial::set_pir_pin(uint8_t pin, PirCallback cb) {
   pir_cb_ = std::move(cb);
+  pir_pin_ = pin; // 再トリガー用に保持
 
-  // SET_PIN_MODE コマンド送信
-  // パケット長フィールド(4) + cmd(1) + pin + mode + reporting_enabled
-  uint8_t cmd[5] = {4, CMD_SET_PIN_MODE, pin, PIN_MODE_INPUT, REPORTING_ENABLED};
-  {
-    std::lock_guard<std::mutex> lk(write_mtx_);
-    ::write(fd_, cmd, sizeof(cmd));
-  }
+  send_set_pin_mode(pin);
 
   // read_loop 起動
   start_read_loop();
+}
+
+// SET_PIN_MODE (digital input + reporting有効) を指定ピンに送信する。
+// パケット長フィールド(4) + cmd(1) + pin + mode + reporting_enabled
+void TelemetrixSerial::send_set_pin_mode(uint8_t pin) {
+  uint8_t cmd[5] = {4, CMD_SET_PIN_MODE, pin, PIN_MODE_INPUT, REPORTING_ENABLED};
+  std::lock_guard<std::mutex> lk(write_mtx_);
+  ::write(fd_, cmd, sizeof(cmd));
+  // [診断ログ] SET_PIN_MODE を送ったピンを出力する。
+  // retrigger_pir_reporting() 経由時に pin が正しい値（PIR_PIN=2）かを確認するため。
+  fprintf(stderr, "[px3/serial] SET_PIN_MODE sent for pin=%d\n", static_cast<int>(pin));
+}
+
+// PIR reporting を再トリガー: set_pir_pin() で設定したピンに SET_PIN_MODE を再送する。
+// SB612Bが現在HIGHなら直後にDIGITAL_REPORTが届き、HIGH保持中のエッジ消失を解消する。
+void TelemetrixSerial::retrigger_pir_reporting() {
+  send_set_pin_mode(pir_pin_);
 }
 
 // ------------------------------------------------------------
@@ -236,6 +249,12 @@ void TelemetrixSerial::process_report(const uint8_t* frame, uint8_t len) {
     return;
   const uint8_t report_type = frame[0];
 
+  // [診断ログ] 受信したレポート種別を標準エラーに出力する（TelemetrixSerialはROS
+  // loggerを持たない）。 再入場時に DIGITAL(=2)
+  // が届いているか、別種別ばかりか、何も来ないかを切り分けるため。
+  fprintf(stderr, "[px3/serial] report_type=%d len=%d\n", static_cast<int>(report_type),
+          static_cast<int>(len));
+
   switch (report_type) {
   case REPORT_DIGITAL:
     // [DIGITAL_REPORT, pin, value]
@@ -301,6 +320,7 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions& options) : Node("px3", opt
     RCLCPP_INFO(get_logger(), "px3: PIR D%d configured (reporting ON)", pir_pin);
 
     init_ok = true;
+    init_ok_ = true; // メンバフラグもセット（on_watch_resumedのガード用）
     RCLCPP_INFO(get_logger(), "px3: serial OK (servo + PIR)");
 
   } catch (const std::exception& e) {
@@ -321,6 +341,13 @@ Px3ServoNode::Px3ServoNode(const rclcpp::NodeOptions& options) : Node("px3", opt
   // /inference subscriber
   sub_ = create_subscription<custom_msgs::msg::AbsResult>(
       "inference", 10, std::bind(&Px3ServoNode::on_angle, this, std::placeholders::_1));
+
+  // /px_wakeup=false 受信 → pir_detected_ リセット
+  // px2 が WATCH 復帰時に false を publish するタイミングで呼ばれる
+  auto wakeup_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
+  px_wakeup_sub_ = create_subscription<std_msgs::msg::Bool>(
+      "px_wakeup", wakeup_qos,
+      std::bind(&Px3ServoNode::on_watch_resumed, this, std::placeholders::_1));
 }
 
 Px3ServoNode::~Px3ServoNode() {
@@ -333,13 +360,8 @@ Px3ServoNode::~Px3ServoNode() {
 
 void Px3ServoNode::on_angle(const custom_msgs::msg::AbsResult::SharedPtr msg) {
   if (board_) {
-    if (msg->x_angle != 0.0f) {
-      board_->servo_write(static_cast<uint8_t>(SERVO_X_PIN), static_cast<int>(msg->x_angle));
-    }
-    if (msg->y_angle != 0.0f) {
-      board_->servo_write(static_cast<uint8_t>(SERVO_Y_PIN), static_cast<int>(msg->y_angle));
-    }
-    // サーボが目標角度に到達するまで待機（SERVO_ARRIVAL_WAIT_MS = 30ms）
+    board_->servo_write(static_cast<uint8_t>(SERVO_X_PIN), static_cast<int>(msg->x_angle));
+    board_->servo_write(static_cast<uint8_t>(SERVO_Y_PIN), static_cast<int>(msg->y_angle));
     std::this_thread::sleep_for(std::chrono::milliseconds(SERVO_ARRIVAL_WAIT_MS));
   }
   std_msgs::msg::Bool ack;
@@ -351,6 +373,11 @@ void Px3ServoNode::on_angle(const custom_msgs::msg::AbsResult::SharedPtr msg) {
 void Px3ServoNode::on_pir_change(uint8_t /*pin*/, uint8_t value) {
   const bool new_state = (value != 0);
   const bool old_state = pir_detected_.exchange(new_state);
+  // [診断ログ] Arduinoから届いた生の値と、エッジ判定結果を毎回出力する。
+  // 再入場時にこのログが出れば「Arduinoは反応している」、出なければ「DIGITAL_REPORT未達」と切り分け可能。
+  RCLCPP_INFO(get_logger(), "px3: on_pir_change value=%d (old=%d new=%d, edge=%s)", value,
+              static_cast<int>(old_state), static_cast<int>(new_state),
+              (new_state != old_state) ? "YES" : "no");
   if (new_state == old_state)
     return; // 変化なし → 無視（デバウンス兼用）
 
@@ -360,10 +387,19 @@ void Px3ServoNode::on_pir_change(uint8_t /*pin*/, uint8_t value) {
   std_msgs::msg::Bool msg;
   msg.data = new_state;
   pir_state_pub_->publish(msg);
+}
 
-  // ログは RCLCPP_INFO_STREAM を避け、printf 系を使う
-  // (read スレッドから logger を呼ぶと稀に問題になるため)
-  // 必要なら get_logger() でも問題は出ないケースが多いが保守的に扱う
+// px2 がWATCHモードに復帰したとき /px_wakeup=false を受信する。
+// pir_detected_ を false にリセットして次の PIR エッジ検知を確実に発火させる。
+void Px3ServoNode::on_watch_resumed(const std_msgs::msg::Bool::SharedPtr msg) {
+  if (!msg->data && init_ok_) { // init_ok_ チェックは原因7対応も兼ねる
+    pir_detected_.store(false);
+    // PIR reporting を再トリガーしてHIGH保持中の再入場でのエッジ消失を解消する
+    if (board_) {
+      board_->retrigger_pir_reporting();
+    }
+    RCLCPP_INFO(get_logger(), "px3: WATCH resumed → pir_detected_ reset + PIR re-triggered");
+  }
 }
 
 } // namespace px3_embedded

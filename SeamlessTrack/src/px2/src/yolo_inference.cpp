@@ -2,7 +2,7 @@
 #define ACCURACY 0.25
 #define WARNING false
 
-std::vector<std::string> classNames = {
+std::vector<std::string> kCocoClassNames = {
     "person",        "bicycle",       "car",           "motorbike",
     "aeroplane",     "bus",           "train",         "truck",
     "boat",          "traffic light", "fire hydrant",  "stop sign",
@@ -24,13 +24,14 @@ std::vector<std::string> classNames = {
     "refrigerator",  "book",          "clock",         "vase",
     "scissors",      "teddy bear",    "hair drier",    "toothbrush"};
 
-std::string TARGET = "person";
+std::string kTargetClass = "person";
 
-YoloDetect::YoloDetect(const std::string& modelPath) {
+YoloDetect::YoloDetect(const std::string& modelPath, float conf_threshold)
+    : conf_threshold_(conf_threshold) {
   sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
   sessionOptions.SetIntraOpNumThreads(numthreads);
   if (!WARNING) {
-    sessionOptions.SetLogSeverityLevel(4); // erase waring message
+    sessionOptions.SetLogSeverityLevel(4); // suppress warning messages
   }
   session = new Ort::Session(env, modelPath.c_str(), sessionOptions);
 }
@@ -55,32 +56,38 @@ std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize,
     float accuracy = output[i * outputShape[1] + 6];
 
     (void)confidence;
-    if (classNames.at(classPrediction) == TARGET) {
-      // if (true) {
-      // std::cout << "Target found!" << std::endl;
-
+    if (kCocoClassNames.at(classPrediction) == kTargetClass) {
+      // 信頼度しきい値未満の検出は誤検出として破棄する。
+      // （これがないと背景の低信頼度な誤検出を追い続けてDETECTから抜けられなくなる）
+      if (accuracy < conf_threshold_) {
+        continue;
+      }
       // Coords should be scaled to the original image. The coords from the model are relative to
       // the model's input height and width.
-      x1 = ((x1 - pad_size_x) / model_width_after_padding) * originalImageSize.width;
-      x2 = ((x2 - pad_size_x) / model_width_after_padding) * originalImageSize.width;
-      y1 = ((y1 - pad_size_y) / model_height_after_padding) * originalImageSize.height;
-      y2 = ((y2 - pad_size_y) / model_height_after_padding) * originalImageSize.height;
+      x1 = unpadCoord(x1, pad_size_x, model_width_after_padding, originalImageSize.width);
+      x2 = unpadCoord(x2, pad_size_x, model_width_after_padding, originalImageSize.width);
+      y1 = unpadCoord(y1, pad_size_y, model_height_after_padding, originalImageSize.height);
+      y2 = unpadCoord(y2, pad_size_y, model_height_after_padding, originalImageSize.height);
       cv::Rect clipped = clipBox(x1, y1, x2, y2, originalImageSize.width, originalImageSize.height);
-      //     std::cout << "Class Name: " << classNames.at(classPrediction) << std::endl;
-      // std::cout << "Coords: Top Left (" << clipped.x << ", " << clipped.x + clipped.width << "),
-      // Bottom Right (" << clipped.y << ", " << clipped.y + clipped.height << ")" << std::endl;
-      // std::cout << "Accuracy: " << accuracy << std::endl;
+
+      // 採用した検出のaccuracyを出力する（しきい値チューニング用）。
+      std::cout << "[yolo] accepted detection accuracy=" << accuracy
+                << " (threshold=" << conf_threshold_ << ")" << std::endl;
 
       Result result(clipped.x, clipped.x + clipped.width, clipped.y, clipped.y + clipped.height,
                     classPrediction, accuracy);
 
       resultVector.push_back(result);
-
-      std::cout << std::endl;
     }
   }
 
   return resultVector;
+}
+
+// パディング除去 + 元画像サイズへのスケール変換。
+// model座標 → (pad除去) / padding後サイズ * 元画像サイズ。
+float YoloDetect::unpadCoord(float v, int pad, int model_size_after_padding, int original_size) {
+  return ((v - pad) / static_cast<float>(model_size_after_padding)) * original_size;
 }
 
 cv::Mat YoloDetect::preprocess(cv::Mat& image, int model_input_width, int model_input_height) {
@@ -133,7 +140,7 @@ cv::Mat YoloDetect::drawBoundingBox(cv::Mat& image, std::vector<Result>& resultV
       cv::rectangle(image, cv::Point(result.x1, result.y1), cv::Point(result.x2, result.y2),
                     cv::Scalar(0, 255, 0), 2);
 
-      cv::putText(image, classNames.at(result.obj_id), cv::Point(result.x1, result.y1 - 3),
+      cv::putText(image, kCocoClassNames.at(result.obj_id), cv::Point(result.x1, result.y1 - 3),
                   cv::FONT_ITALIC, 0.8, cv::Scalar(255, 255, 255), 2);
 
       cv::putText(image, std::to_string(result.accuracy), cv::Point(result.x1, result.y1 + 30),

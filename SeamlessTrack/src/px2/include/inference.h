@@ -50,6 +50,7 @@ public:
 
 private:
   enum class Mode { WATCH, DETECT_TRACK };
+  enum class Axis { YAW, PITCH };
 
   // ===== ROS I/O =====
   rclcpp::TimerBase::SharedPtr timer_;
@@ -79,9 +80,7 @@ private:
   Mode mode_{Mode::WATCH};
 
   // Camera settings
-  // watch_*: WATCH ループのスロットリング用（解像度は変更しない）
-  int watch_width_ = 320;
-  int watch_height_ = 240;
+  // watch_fps_: WATCH ループのスロットリング用（解像度は変更しない）
   double watch_fps_ = 10.0;
 
   // active_*: 起動時に一度だけ設定する固定解像度
@@ -95,7 +94,7 @@ private:
   double servo_x_deg_ = 90.0;
   double servo_y_deg_ = 90.0;
   double x_center_deg_ = 90.0;
-  double y_center_deg_ = 60.0;
+  double y_center_deg_ = 90.0;
   double y_max_ = 90.0;
   double y_min_ = 20.0;
   double x_max_ = 90.0;
@@ -109,19 +108,13 @@ private:
   int lost_max_frames_ = 15;
   bool save_frames_ = false;
 
-  bool first_detect_frame_{true}; // 追加：DETECT遷移直後の初回フレームフラグ
+  bool first_detect_frame_{true}; // DETECT遷移直後の初回フレームフラグ
   static constexpr double kMinBoxArea = 1.0;
   static constexpr double kTargetYRatio = 0.5;
   // SERVO_ARRIVAL_WAIT_MS (30ms, px3_servo_node.h) + ROS通信マージン (20ms)
   static constexpr int kAckTimeoutMs = 50;
-  static constexpr double kYawDeadZoneDeg = 1.5;   // 追加
-  static constexpr double kPitchDeadZoneDeg = 1.5; // 追加
-
-  double MAX_STEP = 3.0;
-  double kp_yaw_ = 0.3;
-  double kd_yaw_ = 0.2;
-  double kp_pitch_ = 0.3;
-  double kd_pitch_ = 0.2;
+  static constexpr double kYawDeadZoneDeg = 1.5;
+  static constexpr double kPitchDeadZoneDeg = 1.5;
 
   // ===== Main pipeline =====
   void callbackInference();
@@ -132,8 +125,8 @@ private:
   void enterDetectTrackMode();
   void publishWakeup(bool on);
   bool wait_for_ack_ms(int timeout_ms);
-  void computeYawDeg(const cv::Rect2d& box, double dt);
-  void computePitchDeg(const cv::Rect2d& box, double dt);
+  // 軸指定でPD制御を計算（yaw/pitch共通処理）
+  void computeAxisDeg(Axis axis, const cv::Rect2d& box, double dt);
   void publishState(float yaw_deg, float pitch_deg);
   void saveFrameIfNeeded(const cv::Mat& frame, const cv::Rect2d& roi_img, int frame_id,
                          const std::string& name_prefix);

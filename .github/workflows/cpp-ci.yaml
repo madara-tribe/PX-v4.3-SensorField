@@ -2,7 +2,7 @@ name: cpp-ci
 
 on:
   push:
-    branches: [main, day/pattern-A, day/pattern-B]
+    branches: [main, day/pattern-A, day/pattern-B, night/pattern-C]
     paths:
       - "SeamlessTrack/src/**/*.cpp"
       - "SeamlessTrack/src/**/*.cc"
@@ -14,7 +14,7 @@ on:
       - ".clang-format"
       - ".github/workflows/cpp-ci.yaml"
   pull_request:
-    branches: [main, day/pattern-A, day/pattern-B]
+    branches: [main, day/pattern-A, day/pattern-B, night/pattern-C]
     paths:
       - "SeamlessTrack/src/**/*.cpp"
       - "SeamlessTrack/src/**/*.cc"
