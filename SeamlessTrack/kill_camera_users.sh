@@ -1,26 +1,37 @@
 #!/bin/bash
-
 set -e
-VIDEO="/dev/video2"
+VIDEO="/dev/video/pir_camera"
 
-# Step 1: Install psmisc if not installed
+# fuser (psmisc) が無ければ導入
 if ! command -v fuser &> /dev/null; then
   echo "[INFO] Installing psmisc (for fuser)..."
   sudo apt update
   sudo apt install -y psmisc
 fi
 
-# Step 2: Check if /dev/video4 is being used
-PIDS=$(fuser $VIDEO 2>/dev/null)
+# symlink を実ノードに解決する。
+# fuser は symlink 自体ではなく解決先の実デバイスを見る必要があるため。
+TARGET="$VIDEO"
+if [[ -L "$VIDEO" ]]; then
+  TARGET="$(readlink -f "$VIDEO")"
+fi
+
+if [[ ! -e "$TARGET" ]]; then
+  echo "[INFO] $VIDEO not present (camera unplugged?). Nothing to do."
+  exit 0
+fi
+
+# set -e 下でも、使用プロセスが無いとき fuser の非ゼロ終了で
+# スクリプトごと落ちないよう || true を付ける。
+PIDS=$(fuser "$TARGET" 2>/dev/null || true)
 
 if [ -z "$PIDS" ]; then
-  echo "[INFO] $VIDEO is free."
+  echo "[INFO] $TARGET is free."
 else
-  echo "[INFO] $VIDEO is used by: $PIDS"
+  echo "[INFO] $TARGET is used by: $PIDS"
   for PID in $PIDS; do
     echo "[INFO] Killing PID $PID..."
     sudo kill -9 "$PID"
   done
-  echo "[INFO] All processes using $VIDEO have been terminated."
+  echo "[INFO] All processes using $TARGET have been terminated."
 fi
-
