@@ -48,7 +48,7 @@ private:
   Ort::Session* session;
   int numthreads = 0;
   const char* input_node_name = "images";
-  const char* output_node_name = "output";
+  const char* output_node_name = "output0";
 
   int pad_size_y;
   int pad_size_x;

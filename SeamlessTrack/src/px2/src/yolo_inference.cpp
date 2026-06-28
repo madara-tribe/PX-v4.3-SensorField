@@ -1,29 +1,20 @@
 #include "yolo_inference.h"
+
+#include <iostream>
+
 #define ACCURACY 0.25
+#define NMS_THRESHOLD 0.45f   // NMS の IoU しきい値
 #define WARNING false
 
-std::vector<std::string> kCocoClassNames = {
-    "person",        "bicycle",       "car",           "motorbike",
-    "aeroplane",     "bus",           "train",         "truck",
-    "boat",          "traffic light", "fire hydrant",  "stop sign",
-    "parking meter", "bench",         "bird",          "cat",
-    "dog",           "horse",         "sheep",         "cow",
-    "elephant",      "bear",          "zebra",         "giraffe",
-    "backpack",      "umbrella",      "handbag",       "tie",
-    "suitcase",      "frisbee",       "skis",          "snowboard",
-    "sports ball",   "kite",          "baseball bat",  "baseball glove",
-    "skateboard",    "surfboard",     "tennis racket", "bottle",
-    "wine glass",    "cup",           "fork",          "knife",
-    "spoon",         "bowl",          "banana",        "apple",
-    "sandwich",      "orange",        "broccoli",      "carrot",
-    "hot dog",       "pizza",         "donut",         "cake",
-    "chair",         "sofa",          "potted plant",  "bed",
-    "dining table",  "toilet",        "tv monitor",    "laptop",
-    "mouse",         "remote",        "keyboard",      "cell phone",
-    "microwave",     "oven",          "toaster",       "sink",
-    "refrigerator",  "book",          "clock",         "vase",
-    "scissors",      "teddy bear",    "hair drier",    "toothbrush"};
+// ============================================================
+//  YOLO11 single-class (person) model
+//    output: [1, 5, 8400]   5 = cx,cy,w,h + 1 class score
+//    列優先 (column-major): rawOutput[f * num_detections + i]
+//    raw 出力は NMS 未適用 → ここで cv::dnn::NMSBoxes をかける
+// ============================================================
 
+// single-class model なので index 0 = "person" のみ
+std::vector<std::string> kClassNames = {"person"};
 std::string kTargetClass = "person";
 
 YoloDetect::YoloDetect(const std::string& modelPath, float conf_threshold)
@@ -39,46 +30,73 @@ YoloDetect::YoloDetect(const std::string& modelPath, float conf_threshold)
 std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize,
                                             std::vector<Ort::Value>& outputTensors) {
   auto* rawOutput = outputTensors[0].GetTensorData<float>();
-  std::vector<int64_t> outputShape = outputTensors[0].GetTensorTypeAndShapeInfo().GetShape();
-  size_t count = outputTensors[0].GetTensorTypeAndShapeInfo().GetElementCount();
-  std::vector<float> output(rawOutput, rawOutput + count);
+  std::vector<int64_t> shape = outputTensors[0].GetTensorTypeAndShapeInfo().GetShape();
+
+  // shape: [1, 5, 8400]
+  const int num_features = static_cast<int>(shape[1]);   // 5
+  const int num_detections = static_cast<int>(shape[2]); // 8400
+  const int num_classes = num_features - 4;              // 1
+
+  std::vector<cv::Rect> boxes;
+  std::vector<float> confidences;
+  std::vector<int> class_ids;
+
+  for (int i = 0; i < num_detections; ++i) {
+    // 列優先レイアウト: feature f, detection i → rawOutput[f * num_detections + i]
+    float cx = rawOutput[0 * num_detections + i];
+    float cy = rawOutput[1 * num_detections + i];
+    float w = rawOutput[2 * num_detections + i];
+    float h = rawOutput[3 * num_detections + i];
+
+    // class score (single-class なので実質 index 4 のみ)
+    float max_score = 0.0f;
+    int max_class = 0;
+    for (int c = 0; c < num_classes; ++c) {
+      float s = rawOutput[(4 + c) * num_detections + i];
+      if (s > max_score) {
+        max_score = s;
+        max_class = c;
+      }
+    }
+
+    // 信頼度しきい値未満は誤検出として破棄
+    // （これがないと背景の低信頼度な誤検出を追い続けてDETECTから抜けられなくなる）
+    if (max_score < conf_threshold_)
+      continue;
+
+    // center 形式 (cx,cy,w,h) → corner 形式 (model/letterbox 640x640 座標)
+    float x1 = cx - w * 0.5f;
+    float y1 = cy - h * 0.5f;
+    float x2 = cx + w * 0.5f;
+    float y2 = cy + h * 0.5f;
+
+    // letterbox 座標 → 元画像座標へスケール
+    x1 = unpadCoord(x1, pad_size_x, model_width_after_padding, originalImageSize.width);
+    x2 = unpadCoord(x2, pad_size_x, model_width_after_padding, originalImageSize.width);
+    y1 = unpadCoord(y1, pad_size_y, model_height_after_padding, originalImageSize.height);
+    y2 = unpadCoord(y2, pad_size_y, model_height_after_padding, originalImageSize.height);
+
+    cv::Rect clipped = clipBox(x1, y1, x2, y2, originalImageSize.width, originalImageSize.height);
+    if (clipped.width <= 0 || clipped.height <= 0)
+      continue;
+
+    boxes.push_back(clipped);
+    confidences.push_back(max_score);
+    class_ids.push_back(max_class);
+  }
+
+  // NMS（YOLO11 raw 出力は NMS 未適用のため必須）
+  std::vector<int> indices;
+  cv::dnn::NMSBoxes(boxes, confidences, conf_threshold_, NMS_THRESHOLD, indices);
 
   std::vector<Result> resultVector;
-
-  for (int i = 0; i < outputShape[0]; i++) {
-
-    float confidence = output[i * outputShape[1] + 0];
-    float x1 = output[i * outputShape[1] + 1];
-    float y1 = output[i * outputShape[1] + 2];
-    float x2 = output[i * outputShape[1] + 3];
-    float y2 = output[i * outputShape[1] + 4];
-    int classPrediction = output[i * outputShape[1] + 5];
-    float accuracy = output[i * outputShape[1] + 6];
-
-    (void)confidence;
-    if (kCocoClassNames.at(classPrediction) == kTargetClass) {
-      // 信頼度しきい値未満の検出は誤検出として破棄する。
-      // （これがないと背景の低信頼度な誤検出を追い続けてDETECTから抜けられなくなる）
-      if (accuracy < conf_threshold_) {
-        continue;
-      }
-      // Coords should be scaled to the original image. The coords from the model are relative to
-      // the model's input height and width.
-      x1 = unpadCoord(x1, pad_size_x, model_width_after_padding, originalImageSize.width);
-      x2 = unpadCoord(x2, pad_size_x, model_width_after_padding, originalImageSize.width);
-      y1 = unpadCoord(y1, pad_size_y, model_height_after_padding, originalImageSize.height);
-      y2 = unpadCoord(y2, pad_size_y, model_height_after_padding, originalImageSize.height);
-      cv::Rect clipped = clipBox(x1, y1, x2, y2, originalImageSize.width, originalImageSize.height);
-
-      // 採用した検出のaccuracyを出力する（しきい値チューニング用）。
-      std::cout << "[yolo] accepted detection accuracy=" << accuracy
-                << " (threshold=" << conf_threshold_ << ")" << std::endl;
-
-      Result result(clipped.x, clipped.x + clipped.width, clipped.y, clipped.y + clipped.height,
-                    classPrediction, accuracy);
-
-      resultVector.push_back(result);
-    }
+  for (int idx : indices) {
+    const cv::Rect& b = boxes[idx];
+    // 採用した検出のaccuracyを出力する（しきい値チューニング用）
+    std::cout << "[yolo] accepted detection accuracy=" << confidences[idx]
+              << " (threshold=" << conf_threshold_ << ")" << std::endl;
+    resultVector.emplace_back(b.x, b.x + b.width, b.y, b.y + b.height, class_ids[idx],
+                              confidences[idx]);
   }
 
   return resultVector;
@@ -140,7 +158,7 @@ cv::Mat YoloDetect::drawBoundingBox(cv::Mat& image, std::vector<Result>& resultV
       cv::rectangle(image, cv::Point(result.x1, result.y1), cv::Point(result.x2, result.y2),
                     cv::Scalar(0, 255, 0), 2);
 
-      cv::putText(image, kCocoClassNames.at(result.obj_id), cv::Point(result.x1, result.y1 - 3),
+      cv::putText(image, kClassNames.at(result.obj_id), cv::Point(result.x1, result.y1 - 3),
                   cv::FONT_ITALIC, 0.8, cv::Scalar(255, 255, 255), 2);
 
       cv::putText(image, std::to_string(result.accuracy), cv::Point(result.x1, result.y1 + 30),
