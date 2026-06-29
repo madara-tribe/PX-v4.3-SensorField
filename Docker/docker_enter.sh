@@ -1,12 +1,13 @@
 #!/bin/bash
 # ============================================================
-#  run.sh — PX System Night/Pattern-C : Docker 起動スクリプト
-#
-#  ホストの udev symlink (/dev/video/pir_camera) から実キャプチャ
-#  ノードを解決し、コンテナ内へ launch が期待する名前
-#  (/dev/video/pir_camera) と同名でマッピングする。
-#
-#  前提: setup_udev.sh が完了し /dev/video/pir_camera が存在すること
+#  docker_enter.sh  (旧 run.sh / docker 起動用)
+#  役割     : ホストの udev symlink (/dev/video/pir_camera) から実ノードを
+#             解決し、コンテナ内へ launch が期待する名前と同名でマッピング
+#             して test:latest コンテナを起動する。
+#  実行場所 : ホスト
+#  実行順序 : setup_udev.sh (+ 必要なら setup_serial.sh) の後。
+#  前提     : /dev/video/pir_camera と /dev/ttyACM0 が存在すること。
+#  起動後   : コンテナ内 /ros2_ws/work で launch_px.sh を実行する。
 # ============================================================
 set -e
 
@@ -23,8 +24,7 @@ elif [[ -e "$UDEV_SYMLINK" ]]; then
   echo "INFO: UDEV_SYMLINK is a real device node: ${PIR_DEV}"
 else
   echo "ERROR: ${UDEV_SYMLINK} not found. Run udev setup first:"
-  echo "  sudo cp 99-pir_camera.rules /etc/udev/rules.d/"
-  echo "  sudo udevadm control --reload-rules && sudo udevadm trigger"
+  echo "  sudo ./ir_setup_udev/setup_udev.sh"
   exit 1
 fi
 

@@ -12,12 +12,10 @@ inline bool applyCameraSettingsToCap(cv::VideoCapture& cap, const rclcpp::Logger
     return false;
   }
 
-  if (fps > 0.0)
-    cap.set(cv::CAP_PROP_FPS, fps);
-  if (width > 0)
-    cap.set(cv::CAP_PROP_FRAME_WIDTH, width);
-  if (height > 0)
-    cap.set(cv::CAP_PROP_FRAME_HEIGHT, height);
+  cap.set(cv::CAP_PROP_FOURCC, cv::VideoWriter::fourcc('M','J','P','G'));
+  if (fps > 0.0)    cap.set(cv::CAP_PROP_FPS, fps);
+  if (width > 0)    cap.set(cv::CAP_PROP_FRAME_WIDTH, width);
+  if (height > 0)   cap.set(cv::CAP_PROP_FRAME_HEIGHT, height);
 
   const int rw = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_WIDTH));
   const int rh = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_HEIGHT));

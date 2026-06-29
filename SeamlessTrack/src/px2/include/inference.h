@@ -83,9 +83,10 @@ private:
   // watch_fps_: WATCH ループのスロットリング用（解像度は変更しない）
   double watch_fps_ = 10.0;
 
-  // active_*: 起動時に一度だけ設定する固定解像度
+  // active_*: DETECT 時に適用する固定解像度 / fps
   int active_width_ = 1920;
   int active_height_ = 1080;
+  double active_fps_ = 30.0; // メンバ化: コンストラクタと enterDetectTrackMode で同じ値を使う
 
   // COOLDOWN
   int no_det_frames_ = 0;

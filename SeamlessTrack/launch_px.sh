@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-set -e
-
 # ============================================================
-#  run_launch.sh — PX System Night/Pattern-C 起動 (コンテナ内で実行)
-#  ※ コンテナに入った後 /ros2_ws/work で ./run.sh として使う想定。
-#    実機ではこのファイルを run.sh にリネームして配置してください。
+#  launch_px.sh  (旧 run.sh / launch 用)
+#  役割     : colcon build 後に PX System (Night/Pattern-C) を起動する。
+#  実行場所 : コンテナ内 /ros2_ws/work
+#  実行順序 : docker_enter.sh でコンテナに入った後。
 #
 #  WATCH       : PIR wakeup (/px_wakeup) を待機。フレームは読み捨て
-#                （watch_fps でループをスロットリング。解像度は変えない）
 #  DETECT_TRACK: active 解像度で YOLO11 推論 → PD 制御 → サーボ指令
 #
-#  渡す引数は現行 inference.cpp が declare_parameter している項目に統一。
-#  Pattern-A 由来の死んだ引数
-#  （watch_width / watch_height / motion_* / preprocess_enable）は削除済み。
+#  渡す引数は現行 inference.cpp / px3_system_launch.py が宣言している項目に統一。
+#  Pattern-A 由来の死んだ引数 (watch_width / watch_height / motion_* /
+#  preprocess_enable) は削除済み。
 # ============================================================
+set -e
 
 ros2 launch px3_launch px3_system_launch.py \
   camera_path:=/dev/video/pir_camera \

@@ -22,16 +22,18 @@ NOTE on baud rate:
 import sys
 import time
 from datetime import datetime
+from typing import Optional
 
-from serial.tools import list_ports
 from telemetrix import telemetrix
+from serial.tools import list_ports
+
 
 # -----------------------------------------------------------------------
 # Configuration
 # -----------------------------------------------------------------------
-PIR_PIN = 2  # SB612B OUT -> Arduino D2
-DEBOUNCE_S = 0.05  # 50 ms software debounce (same as pir_sensor_px.ino)
-HEARTBEAT_S = 5.0  # Heartbeat print interval
+PIR_PIN       = 2       # SB612B OUT -> Arduino D2
+DEBOUNCE_S    = 0.05    # 50 ms software debounce (same as pir_sensor_px.ino)
+HEARTBEAT_S   = 5.0     # Heartbeat print interval
 
 
 # -----------------------------------------------------------------------
@@ -40,21 +42,21 @@ HEARTBEAT_S = 5.0  # Heartbeat print interval
 class PIRValidator:
     """Standalone PIR validator using Telemetrix."""
 
-    def __init__(self, port: str | None = None):
+    def __init__(self, port: Optional[str] = None):
         self.port = port or self._auto_detect_port()
-        self.board: telemetrix.Telemetrix | None = None
+        self.board: Optional[telemetrix.Telemetrix] = None
 
         # Statistics (identical fields to pir_sensor_validate.py)
-        self.detection_count = 0
-        self.total_duration_ms = 0
-        self.start_time = datetime.now()
-        self.last_detect_time: datetime | None = None
+        self.detection_count    = 0
+        self.total_duration_ms  = 0
+        self.start_time         = datetime.now()
+        self.last_detect_time: Optional[datetime] = None
 
         # Internal state
-        self._detected = False
-        self._detect_start_t = 0.0
-        self._last_change_t = 0.0  # for debounce
-        self._last_hb_t = time.monotonic()
+        self._detected        = False
+        self._detect_start_t  = 0.0
+        self._last_change_t   = 0.0      # for debounce
+        self._last_hb_t       = time.monotonic()
 
     # ------------------------------------------------------------------
     # Port selection
@@ -72,7 +74,7 @@ class PIRValidator:
 
         for p in ports:
             desc = p.description.lower()
-            if "arduino" in desc or "ch340" in desc or "acm" in desc:
+            if 'arduino' in desc or 'ch340' in desc or 'acm' in desc:
                 print(f"\nAuto-selected: {p.device}")
                 return p.device
 
@@ -89,9 +91,9 @@ class PIRValidator:
         if not isinstance(data, (list, tuple)) or len(data) < 3:
             return
 
-        _ = data[1]
+        pin   = data[1]
         value = data[2]
-        now = time.monotonic()
+        now   = time.monotonic()
 
         # Software debounce (replaces Arduino-side debounce in pir_sensor_px.ino)
         if (now - self._last_change_t) < DEBOUNCE_S:
@@ -102,8 +104,8 @@ class PIRValidator:
 
         if value == 1 and not self._detected:
             # Rising edge — matches "detect_start" event in pir_sensor_px.ino
-            self._detected = True
-            self._detect_start_t = now
+            self._detected        = True
+            self._detect_start_t  = now
             self.detection_count += 1
             self.last_detect_time = datetime.now()
             print(f"[{timestamp}] 🔴 DETECTED (#{self.detection_count})")
@@ -111,7 +113,7 @@ class PIRValidator:
         elif value == 0 and self._detected:
             # Falling edge — matches "detect_end" event
             self._detected = False
-            duration_ms = int((now - self._detect_start_t) * 1000)
+            duration_ms    = int((now - self._detect_start_t) * 1000)
             self.total_duration_ms += duration_ms
             dur_sec = duration_ms / 1000.0
             print(f"[{timestamp}] ⚪ CLEARED  (duration: {dur_sec:.2f}s)")
@@ -123,7 +125,7 @@ class PIRValidator:
         try:
             print(f"\nConnecting to {self.port} via Telemetrix...")
             self.board = telemetrix.Telemetrix(com_port=self.port)
-            time.sleep(2)  # Wait for Arduino reset (same as pir_sensor_validate.py)
+            time.sleep(2)   # Wait for Arduino reset (same as pir_sensor_validate.py)
             print("Connected!\n")
             return True
         except Exception as e:
@@ -180,7 +182,8 @@ class PIRValidator:
     def _print_summary(self):
         elapsed = (datetime.now() - self.start_time).total_seconds()
         avg_dur = (
-            self.total_duration_ms / self.detection_count / 1000.0 if self.detection_count else 0
+            self.total_duration_ms / self.detection_count / 1000.0
+            if self.detection_count else 0
         )
         print("VALIDATION SUMMARY")
         print("=" * 60)
@@ -206,5 +209,5 @@ def main():
     validator.run()
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
