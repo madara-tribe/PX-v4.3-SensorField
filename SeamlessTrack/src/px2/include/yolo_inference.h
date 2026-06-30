@@ -7,7 +7,9 @@
 #include <string>
 #include <vector>
 
-extern std::vector<std::string> kCocoClassNames; // COCO 80クラス名（yolo_inference.cppで定義）
+// NOTE: kCocoClassNames の extern 宣言は削除済み。
+// 現行モデルは single-class (person) のため yolo_inference.cpp 側で
+// kClassNames = {"person"} を定義して使用する。
 
 struct Result {
   int x1;
@@ -48,7 +50,7 @@ private:
   Ort::Session* session;
   int numthreads = 0;
   const char* input_node_name = "images";
-  const char* output_node_name = "output";
+  const char* output_node_name = "output0";
 
   int pad_size_y;
   int pad_size_x;

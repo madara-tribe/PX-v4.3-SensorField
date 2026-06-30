@@ -12,6 +12,7 @@ inline bool applyCameraSettingsToCap(cv::VideoCapture& cap, const rclcpp::Logger
     return false;
   }
 
+  cap.set(cv::CAP_PROP_FOURCC, cv::VideoWriter::fourcc('M', 'J', 'P', 'G'));
   if (fps > 0.0)
     cap.set(cv::CAP_PROP_FPS, fps);
   if (width > 0)
