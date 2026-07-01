@@ -89,7 +89,7 @@ class PIRValidator:
         if not isinstance(data, (list, tuple)) or len(data) < 3:
             return
 
-        pin = data[1]
+        _ = data[1]
         value = data[2]
         now = time.monotonic()
 
