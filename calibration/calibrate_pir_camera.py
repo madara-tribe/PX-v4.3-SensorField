@@ -21,14 +21,13 @@
 #  IR 照明下で直接行う必要はない（むしろ検出が不安定になりやすい）。
 # ============================================================
 
-import datetime
-import os
-
 import cv2
 import numpy as np
+import os
+import datetime
 
 # ==================== Config ====================
-CAMERA_PATH = "/dev/video/pir_camera"  # udev symlink（CAP_V4L2 で明示オープン）
+CAMERA_PATH = "/dev/video/pir_camera"   # udev symlink（CAP_V4L2 で明示オープン）
 
 # 運用解像度に合わせる。C++ 側は calib 解像度 -> active 解像度へスケールするが、
 # 同じ 1920x1080 で撮っておくのが最も素直。
@@ -37,20 +36,20 @@ WIDTH, HEIGHT, FPS = 1920, 1080, 30
 # チェスボードの「内側」コーナー数 (cols, rows)。
 # 例: 10x7 マスのボードなら内側コーナーは (9, 6)。
 CHESSBOARD = (9, 6)
-SQUARE_SIZE_MM = 25.0  # 1 マスの実寸 [mm]（物理的に測って入れる）
+SQUARE_SIZE_MM = 25.0   # 1 マスの実寸 [mm]（物理的に測って入れる）
 
-MIN_SHOTS = 15  # キャリブレーションに必要な最小サンプル数（多いほど安定）
+MIN_SHOTS = 15          # キャリブレーションに必要な最小サンプル数（多いほど安定）
 
 OUT_DIR = "/home/hagi/Downloads/place/here"
 OUT_YAML = os.path.join(OUT_DIR, "calib_result.yaml")
-SAVE_SHOTS = True  # 採用フレームを png 保存するか（再現・検証用）
+SAVE_SHOTS = True       # 採用フレームを png 保存するか（再現・検証用）
 SHOT_DIR = os.path.join(OUT_DIR, "calib_shots")
 
 
 def build_object_points():
     """チェスボード 1 枚分の 3D 座標（Z=0 平面、単位 mm）。"""
     objp = np.zeros((CHESSBOARD[0] * CHESSBOARD[1], 3), np.float32)
-    objp[:, :2] = np.mgrid[0 : CHESSBOARD[0], 0 : CHESSBOARD[1]].T.reshape(-1, 2)
+    objp[:, :2] = np.mgrid[0:CHESSBOARD[0], 0:CHESSBOARD[1]].T.reshape(-1, 2)
     objp *= SQUARE_SIZE_MM
     return objp
 
@@ -62,9 +61,9 @@ def open_camera():
 
     # MJPG で開かないと高解像度の fps が出ない個体が多い
     cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, WIDTH)
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH,  WIDTH)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, HEIGHT)
-    cap.set(cv2.CAP_PROP_FPS, FPS)
+    cap.set(cv2.CAP_PROP_FPS,          FPS)
 
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -79,7 +78,7 @@ def save_yaml(K, D, img_w, img_h, rms):
     """C++ 側 vision::loadCalibrationFile が読む calib_result.yaml を出力。
     フィールド名がローダ実装と一致しない場合は調整すること（下の注記参照）。"""
     fs = cv2.FileStorage(OUT_YAML, cv2.FILE_STORAGE_WRITE)
-    fs.write("image_width", img_w)
+    fs.write("image_width",  img_w)
     fs.write("image_height", img_h)
     fs.write("camera_matrix", K)
     fs.write("distortion_coefficients", D)
@@ -95,8 +94,8 @@ def main():
         os.makedirs(SHOT_DIR, exist_ok=True)
 
     objp = build_object_points()
-    objpoints = []  # 3D 点（各サンプル）
-    imgpoints = []  # 2D 検出コーナー（各サンプル）
+    objpoints = []   # 3D 点（各サンプル）
+    imgpoints = []   # 2D 検出コーナー（各サンプル）
 
     cap, img_w, img_h = open_camera()
     cv2.namedWindow("calib", cv2.WINDOW_NORMAL)
@@ -119,23 +118,16 @@ def main():
 
             vis = frame.copy()
             if found:
-                corners_refined = cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), criteria)
+                corners_refined = cv2.cornerSubPix(
+                    gray, corners, (11, 11), (-1, -1), criteria)
                 cv2.drawChessboardCorners(vis, CHESSBOARD, corners_refined, found)
                 status, color = "DETECTED (press c)", (0, 255, 0)
             else:
                 corners_refined = None
                 status, color = "no board", (0, 0, 255)
 
-            cv2.putText(
-                vis,
-                f"{status}  shots={len(objpoints)}/{MIN_SHOTS}",
-                (20, 50),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                1.2,
-                color,
-                2,
-                cv2.LINE_AA,
-            )
+            cv2.putText(vis, f"{status}  shots={len(objpoints)}/{MIN_SHOTS}",
+                        (20, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.2, color, 2, cv2.LINE_AA)
             cv2.imshow("calib", vis)
             key = cv2.waitKey(1) & 0xFF
 
@@ -171,7 +163,8 @@ def main():
         return
 
     print(f"Calibrating with {len(objpoints)} samples...")
-    rms, K, D, rvecs, tvecs = cv2.calibrateCamera(objpoints, imgpoints, (img_w, img_h), None, None)
+    rms, K, D, rvecs, tvecs = cv2.calibrateCamera(
+        objpoints, imgpoints, (img_w, img_h), None, None)
 
     # 各ビューの再投影誤差（外れサンプル発見に有用）
     total_err = 0.0
@@ -187,9 +180,7 @@ def main():
     print("Camera matrix K:\n", K)
     print("Distortion D:\n", D.ravel())
     if mean_err > 1.0:
-        print(
-            "WARNING: 再投影誤差が大きい(>1px)。撮影枚数・角度・ボード平面性を見直すと改善します。"
-        )
+        print("WARNING: 再投影誤差が大きい(>1px)。撮影枚数・角度・ボード平面性を見直すと改善します。")
 
     save_yaml(K, D, img_w, img_h, rms)
 
