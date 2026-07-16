@@ -10,3 +10,4 @@
 #        互換のため残している。
 # ============================================================
 sudo chmod 777 /dev/ttyACM0
+sudo chmod 777 /dev/video/pir_camera
