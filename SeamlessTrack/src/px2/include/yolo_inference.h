@@ -8,8 +8,10 @@
 #include <vector>
 
 // NOTE: kCocoClassNames の extern 宣言は削除済み。
-// 現行モデルは single-class (person) のため yolo_inference.cpp 側で
-// kClassNames = {"person"} を定義して使用する。
+// 現行モデルは COCO 80-class model だが、postprocess() で person
+// チャンネル(kPersonClassId)のみを読み取り、他クラスは無視する設計。
+// obj_id は常に kPersonClassId になるため、kClassNames は
+// yolo_inference.cpp 側で {"person"} の1要素のみ定義して使用する。
 
 struct Result {
   int x1;
