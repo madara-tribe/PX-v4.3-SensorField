@@ -3,7 +3,7 @@
 #include <iostream>
 
 #define ACCURACY 0.25
-#define NMS_THRESHOLD 0.45f // NMS の IoU しきい値
+#define NMS_THRESHOLD 0.45f   // NMS の IoU しきい値
 #define WARNING false
 
 // ============================================================
