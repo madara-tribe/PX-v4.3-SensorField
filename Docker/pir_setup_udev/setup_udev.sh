@@ -27,6 +27,7 @@ echo "Added $USER_NAME to dialout and video groups"
 
 # Install udev rule (.rules はこのスクリプトと同じディレクトリに置く)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+rm /etc/udev/rules.d//99-pir_camera.rules
 cp "${SCRIPT_DIR}/99-pir_camera.rules" /etc/udev/rules.d/
 echo "Installed 99-pir_camera.rules"
 

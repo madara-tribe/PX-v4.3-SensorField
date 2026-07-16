@@ -44,7 +44,7 @@ private:
   // パディング除去 + 元画像サイズへのスケール変換ヘルパー
   static float unpadCoord(float v, int pad, int model_size_after_padding, int original_size);
 
-  float conf_threshold_ = 0.25f; // 検出採用の信頼度しきい値
+  float conf_threshold_ = 0.5f; // 検出採用の信頼度しきい値
   Ort::SessionOptions sessionOptions;
   Ort::Env env;
   Ort::Session* session;

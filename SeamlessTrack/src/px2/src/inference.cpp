@@ -31,8 +31,7 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
 
   active_width_ = declare_parameter<int>("active_width", 1920);
   active_height_ = declare_parameter<int>("active_height", 1080);
-  active_fps_ =
-      declare_parameter<double>("active_fps", 30.0); // メンバへ代入（DETECT時も同値を使用）
+  active_fps_ = declare_parameter<double>("active_fps", 30.0); // メンバへ代入（DETECT時も同値を使用）
 
   lost_max_frames_ = declare_parameter<int>("lost_max_frames", 15);
   save_frames_ = declare_parameter<bool>("save_frames", false);
@@ -167,9 +166,9 @@ void OnnxInferenceNode::enterDetectTrackMode() {
   first_detect_frame_ = true;
   yaw_axis_.reset(0.0);
   pitch_axis_.reset(0.0);
-  vision::capture::applyCameraSettingsToCap(cap_, get_logger(), active_width_, active_height_,
-                                            active_fps_); // ★復活
-
+  vision::capture::applyCameraSettingsToCap(cap_, get_logger(),
+                                            active_width_, active_height_, active_fps_);  // ★復活
+                                            
   publishWakeup(true); // watch_node へ検知中を通知（wakeup_sent_ リセット防止）
   RCLCPP_INFO(get_logger(), "px2: enter DETECT+TRACK mode");
 }
@@ -297,11 +296,10 @@ void OnnxInferenceNode::runPipelineLoop() {
     RCLCPP_INFO(get_logger(), "px2[debug]: results.size()=%zu", results.size());
 
     cv::Rect2d box = vision::bbox::findBiggestBBox(results);
-    RCLCPP_INFO(
-        get_logger(),
-        "px2[debug]: box.area()=%.2f box=(x=%.1f,y=%.1f,w=%.1f,h=%.1f) kMinBoxArea=%.2f -> %s",
-        box.area(), box.x, box.y, box.width, box.height, kMinBoxArea,
-        (box.area() >= kMinBoxArea ? "PASS(will track/save)" : "FAIL(no detection this frame)"));
+    RCLCPP_INFO(get_logger(),
+                "px2[debug]: box.area()=%.2f box=(x=%.1f,y=%.1f,w=%.1f,h=%.1f) kMinBoxArea=%.2f -> %s",
+                box.area(), box.x, box.y, box.width, box.height, kMinBoxArea,
+                (box.area() >= kMinBoxArea ? "PASS(will track/save)" : "FAIL(no detection this frame)"));
     saveFrameIfNeeded(frame, box, frame_id, "undetect_");
     if (box.area() >= kMinBoxArea) {
       no_det_frames_ = 0;
