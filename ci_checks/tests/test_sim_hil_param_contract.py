@@ -53,7 +53,9 @@ OVERRIDE_SCRIPT_CANDIDATES = [
     REPO_ROOT / "SeamlessTrack" / "run.sh",
     REPO_ROOT / "SeamlessTrack" / "launch_px.sh",
 ]
-LAUNCH_PY_PATH = REPO_ROOT / "SeamlessTrack" / "src" / "px3_launch" / "launch" / "px3_system_launch.py"
+LAUNCH_PY_PATH = (
+    REPO_ROOT / "SeamlessTrack" / "src" / "px3_launch" / "launch" / "px3_system_launch.py"
+)
 INFERENCE_H_PATH = REPO_ROOT / "SeamlessTrack" / "src" / "px2" / "include" / "inference.h"
 CONTROL_PARAMS_YAML_PATH = REPO_ROOT / "simulation" / "data" / "params" / "control_params.yaml"
 
