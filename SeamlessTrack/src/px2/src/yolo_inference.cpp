@@ -32,6 +32,11 @@ YoloDetect::YoloDetect(const std::string& modelPath, float conf_threshold)
   session = new Ort::Session(env, modelPath.c_str(), sessionOptions);
 }
 
+YoloDetect::~YoloDetect() {
+  delete session;
+  session = nullptr;
+}
+
 std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize,
                                             std::vector<Ort::Value>& outputTensors) {
   auto* rawOutput = outputTensors[0].GetTensorData<float>();

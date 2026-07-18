@@ -35,6 +35,7 @@ class YoloDetect {
 public:
   // conf_threshold: 検出採用の信頼度しきい値。これ未満のaccuracyの検出は破棄する。
   YoloDetect(const std::string& modelPath, float conf_threshold = 0.25f);
+  ~YoloDetect(); // session (Ort::Session*) の解放
   cv::Mat drawBoundingBox(cv::Mat& image, std::vector<Result>& resultVector);
   cv::Mat preprocess(cv::Mat& image, int model_input_width, int model_input_height);
   std::vector<Result> postprocess(cv::Size originalImageSize,
