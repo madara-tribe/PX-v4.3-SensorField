@@ -4,11 +4,19 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "pyyaml>=6.0.3",
+]
 
 [dependency-groups]
 dev = [
     "ruff>=0.15.5",
+]
+simulation = [
+    "matplotlib>=3.11.1",
+    "mujoco>=3.10.0",
+    "numpy>=2.4.6",
+    "opencv-python-headless>=5.0.0.93",
 ]
 
 [tool.ruff]
