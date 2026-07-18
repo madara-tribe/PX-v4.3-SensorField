@@ -1,0 +1,125 @@
+name: sim-hil
+
+on:
+  push:
+    branches: [night/pattern-C]
+    paths:
+      - "SeamlessTrack/src/px2/include/control/**"
+      - "SeamlessTrack/src/px2/src/inference.cpp"
+      - "SeamlessTrack/src/px2/include/inference.h"
+      - "SeamlessTrack/src/px3/include/px3/**"
+      - "SeamlessTrack/src/px3_launch/**"
+      - "SeamlessTrack/launch_px.sh"
+      - "simulation/**"
+      - "ci_checks/tests/test_sim_hil_param_contract.py"
+      - ".github/workflows/sim-hil.yaml"
+  pull_request:
+    branches: [night/pattern-C]
+    paths:
+      - "SeamlessTrack/src/px2/include/control/**"
+      - "SeamlessTrack/src/px2/src/inference.cpp"
+      - "SeamlessTrack/src/px2/include/inference.h"
+      - "SeamlessTrack/src/px3/include/px3/**"
+      - "SeamlessTrack/src/px3_launch/**"
+      - "SeamlessTrack/launch_px.sh"
+      - "simulation/**"
+      - "ci_checks/tests/test_sim_hil_param_contract.py"
+      - ".github/workflows/sim-hil.yaml"
+  workflow_dispatch:
+
+concurrency:
+  group: sim-hil-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SIM_DIR: "simulation"
+
+jobs:
+  # -------------------------------------------------------------------------
+  # ① パラメータ契約チェック
+  #    control_params.yaml が launch_px.sh / launchデフォルト / inference.h の
+  #    定数からズレていないかを確認する。
+  #    (Pattern-Bのrun.shとファイル名が異なるが、テストコード側で自動検出する)
+  # -------------------------------------------------------------------------
+  param-contract:
+    name: param-contract
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        shell: bash
+        run: pip install pyyaml
+
+      - name: Run parameter contract check
+        shell: bash
+        run: python -m unittest ci_checks.tests.test_sim_hil_param_contract -v
+
+  # -------------------------------------------------------------------------
+  # ② Level 3 — トラッキング応答検証（オーバーシュート・整定時間・clamp）
+  # -------------------------------------------------------------------------
+  level3-tracking:
+    name: level3-tracking
+    runs-on: ubuntu-22.04
+    needs: param-contract
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install simulation dependencies
+        shell: bash
+        working-directory: ${{ env.SIM_DIR }}
+        run: pip install -r requirements.txt
+
+      - name: Run Level 3 tracking tests
+        shell: bash
+        working-directory: ${{ env.SIM_DIR }}
+        run: python scripts/v3/run_level3_tracking_tests.py
+
+      - name: Upload Level 3 plot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: level3-tracking-plot
+          path: ${{ env.SIM_DIR }}/outputs/level3_tracking_tests.png
+          if-no-files-found: warn
+
+  # -------------------------------------------------------------------------
+  # ③ Level 4 — TrackingModeFSM（WATCH/DETECT遷移、dt=0スキップ、ロスト復帰）
+  # -------------------------------------------------------------------------
+  level4-fsm:
+    name: level4-fsm
+    runs-on: ubuntu-22.04
+    needs: param-contract
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install simulation dependencies
+        shell: bash
+        working-directory: ${{ env.SIM_DIR }}
+        run: pip install -r requirements.txt
+
+      - name: Run Level 4 FSM tests
+        shell: bash
+        working-directory: ${{ env.SIM_DIR }}
+        run: python scripts/v4/run_level4_fsm_tests.py
