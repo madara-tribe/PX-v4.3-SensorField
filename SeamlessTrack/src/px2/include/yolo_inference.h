@@ -8,8 +8,10 @@
 #include <vector>
 
 // NOTE: kCocoClassNames の extern 宣言は削除済み。
-// 現行モデルは single-class (person) のため yolo_inference.cpp 側で
-// kClassNames = {"person"} を定義して使用する。
+// 現行モデルは COCO 80-class model だが、postprocess() で person
+// チャンネル(kPersonClassId)のみを読み取り、他クラスは無視する設計。
+// obj_id は常に kPersonClassId になるため、kClassNames は
+// yolo_inference.cpp 側で {"person"} の1要素のみ定義して使用する。
 
 struct Result {
   int x1;
@@ -33,6 +35,7 @@ class YoloDetect {
 public:
   // conf_threshold: 検出採用の信頼度しきい値。これ未満のaccuracyの検出は破棄する。
   YoloDetect(const std::string& modelPath, float conf_threshold = 0.25f);
+  ~YoloDetect(); // session (Ort::Session*) の解放
   cv::Mat drawBoundingBox(cv::Mat& image, std::vector<Result>& resultVector);
   cv::Mat preprocess(cv::Mat& image, int model_input_width, int model_input_height);
   std::vector<Result> postprocess(cv::Size originalImageSize,

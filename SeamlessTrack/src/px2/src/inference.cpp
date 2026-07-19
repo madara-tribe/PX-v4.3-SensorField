@@ -17,7 +17,7 @@
 #define YOLO_INPUT_H 640
 #define YOLO_INPUT_W 640
 #define ONNX_YOLO_PATH "weights/yolo11.onnx"
-#define CALIB_YAML_PATH "weights/calib_result.yaml"
+#define CALIB_YAML_PATH "weights/calib_result_ir.yaml"
 
 using namespace std::chrono_literals;
 

@@ -7,15 +7,20 @@
 #define WARNING false
 
 // ============================================================
-//  YOLO11 single-class (person) model
-//    output: [1, 5, 8400]   5 = cx,cy,w,h + 1 class score
+//  YOLO11 COCO 80-class model（personに限らず全80クラスを出力）
+//    output: [1, 84, 8400]   84 = cx,cy,w,h + 80 class scores
 //    列優先 (column-major): rawOutput[f * num_detections + i]
 //    raw 出力は NMS 未適用 → ここで cv::dnn::NMSBoxes をかける
+//
+//    本システムは人物検知専用のため、postprocess() では
+//    person チャンネル(kPersonClassId)のスコアのみを読み、
+//    他79クラス（bottle等）は評価対象から完全に除外する。
 // ============================================================
 
-// single-class model なので index 0 = "person" のみ
-std::vector<std::string> kClassNames = {"person"};
-std::string kTargetClass = "person";
+// Ultralytics COCO標準クラス順で person = index 0
+// ※学習/エクスポート時にクラス順を変えていないか要確認
+constexpr int kPersonClassId = 0;
+std::vector<std::string> kClassNames = {"person"}; // obj_idは常にkPersonClassId
 
 YoloDetect::YoloDetect(const std::string& modelPath, float conf_threshold)
     : conf_threshold_(conf_threshold) {
@@ -27,15 +32,25 @@ YoloDetect::YoloDetect(const std::string& modelPath, float conf_threshold)
   session = new Ort::Session(env, modelPath.c_str(), sessionOptions);
 }
 
+YoloDetect::~YoloDetect() {
+  delete session;
+  session = nullptr;
+}
+
 std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize,
                                             std::vector<Ort::Value>& outputTensors) {
   auto* rawOutput = outputTensors[0].GetTensorData<float>();
   std::vector<int64_t> shape = outputTensors[0].GetTensorTypeAndShapeInfo().GetShape();
 
-  // shape: [1, 5, 8400]
-  const int num_features = static_cast<int>(shape[1]);   // 5
+  // shape: [1, 84, 8400]  (COCO 80class + box 4)
+  const int num_features = static_cast<int>(shape[1]);   // 84
   const int num_detections = static_cast<int>(shape[2]); // 8400
-  const int num_classes = num_features - 4;              // 1
+  const int num_classes = num_features - 4;              // 80 (personチャンネルのみ使用)
+
+  if (kPersonClassId >= num_classes) {
+    throw std::runtime_error(
+        "yolo_inference: kPersonClassId is out of range for this model output");
+  }
 
   std::vector<cv::Rect> boxes;
   std::vector<float> confidences;
@@ -48,20 +63,13 @@ std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize,
     float w = rawOutput[2 * num_detections + i];
     float h = rawOutput[3 * num_detections + i];
 
-    // class score (single-class なので実質 index 4 のみ)
-    float max_score = 0.0f;
-    int max_class = 0;
-    for (int c = 0; c < num_classes; ++c) {
-      float s = rawOutput[(4 + c) * num_detections + i];
-      if (s > max_score) {
-        max_score = s;
-        max_class = c;
-      }
-    }
+    // COCO 80class中、personチャンネルのスコアのみを見る。
+    // 他クラス(bottle等)が高スコアでもここでは一切拾わない → 誤追尾防止。
+    const float score = rawOutput[(4 + kPersonClassId) * num_detections + i];
 
     // 信頼度しきい値未満は誤検出として破棄
     // （これがないと背景の低信頼度な誤検出を追い続けてDETECTから抜けられなくなる）
-    if (max_score < conf_threshold_)
+    if (score < conf_threshold_)
       continue;
 
     // center 形式 (cx,cy,w,h) → corner 形式 (model/letterbox 640x640 座標)
@@ -81,8 +89,8 @@ std::vector<Result> YoloDetect::postprocess(cv::Size originalImageSize,
       continue;
 
     boxes.push_back(clipped);
-    confidences.push_back(max_score);
-    class_ids.push_back(max_class);
+    confidences.push_back(score);
+    class_ids.push_back(kPersonClassId);
   }
 
   // NMS（YOLO11 raw 出力は NMS 未適用のため必須）
