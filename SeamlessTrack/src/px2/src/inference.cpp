@@ -46,9 +46,9 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   y_center_deg_ = declare_parameter<double>("y_center_deg", 90.0);
 
   // PD controller gains and step limit — tunable via launch arguments
-  const double max_step_deg = declare_parameter<double>(
-      "max_step_deg", 1.2); // 3.0 → 1.2（dead zone未満に抑制）  const double kp_yaw =
-                            // declare_parameter<double>("kp_yaw", 0.3);
+  const double max_step_deg =
+      declare_parameter<double>("max_step_deg", 1.2); // 3.0 → 1.2（dead zone未満に抑制）
+  const double kp_yaw = declare_parameter<double>("kp_yaw", 0.3);
   const double kd_yaw = declare_parameter<double>("kd_yaw", 0.2);
   const double kp_pitch = declare_parameter<double>("kp_pitch", 0.3);
   const double kd_pitch = declare_parameter<double>("kd_pitch", 0.2);

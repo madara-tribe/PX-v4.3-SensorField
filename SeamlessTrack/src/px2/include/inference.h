@@ -18,6 +18,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+
 // --- OpenCV ---
 #include <opencv2/core.hpp>
 #include <opencv2/imgcodecs.hpp>
@@ -66,7 +67,8 @@ private:
   std::mutex ack_mtx_;
   std::condition_variable ack_cv_;
   bool ack_ready_ = false;
-
+  std::atomic<std::chrono::steady_clock::time_point> last_ack_time_{
+      std::chrono::steady_clock::now()}; // ACKヘルスチェック用
   // ===== Config / resources =====
   std::string pkg_path = kPkgPath;
   std::string device_path;
