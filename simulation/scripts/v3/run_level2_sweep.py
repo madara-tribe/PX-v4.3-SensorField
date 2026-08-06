@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -84,9 +85,11 @@ def main():
                 yaw_actual_log.append(yaw_actual)
                 pitch_actual_log.append(pitch_actual)
 
-        print(f"segment {seg_idx+1}/{n_segments} ({segment_labels[seg_idx]}) done: "
-              f"yaw {yaw_waypoints[seg_idx]:.1f}->{yaw_waypoints[seg_idx+1]:.1f}deg, "
-              f"pitch {pitch_waypoints[seg_idx]:.1f}->{pitch_waypoints[seg_idx+1]:.1f}deg")
+        print(
+            f"segment {seg_idx + 1}/{n_segments} ({segment_labels[seg_idx]}) done: "
+            f"yaw {yaw_waypoints[seg_idx]:.1f}->{yaw_waypoints[seg_idx + 1]:.1f}deg, "
+            f"pitch {pitch_waypoints[seg_idx]:.1f}->{pitch_waypoints[seg_idx + 1]:.1f}deg"
+        )
 
     t_log = np.array(t_log)
     yaw_cmd_log = np.array(yaw_cmd_log)
@@ -95,18 +98,24 @@ def main():
     pitch_actual_log = np.array(pitch_actual_log)
 
     # ---- 範囲逸脱チェック(joint rangeと矛盾しないか) ----
-    yaw_out_of_range = np.sum((yaw_actual_log < env.yaw_min - 0.5) |
-                               (yaw_actual_log > env.yaw_max + 0.5))
-    pitch_out_of_range = np.sum((pitch_actual_log < env.pitch_min - 0.5) |
-                                 (pitch_actual_log > env.pitch_max + 0.5))
+    yaw_out_of_range = np.sum(
+        (yaw_actual_log < env.yaw_min - 0.5) | (yaw_actual_log > env.yaw_max + 0.5)
+    )
+    pitch_out_of_range = np.sum(
+        (pitch_actual_log < env.pitch_min - 0.5) | (pitch_actual_log > env.pitch_max + 0.5)
+    )
 
     print("\n=== Level 2: Sweep Summary ===")
-    print(f"yaw   range=[{env.yaw_min}, {env.yaw_max}]deg  "
-          f"actual_range=[{yaw_actual_log.min():.1f}, {yaw_actual_log.max():.1f}]deg  "
-          f"out_of_range_samples={yaw_out_of_range}")
-    print(f"pitch range=[{env.pitch_min}, {env.pitch_max}]deg  "
-          f"actual_range=[{pitch_actual_log.min():.1f}, {pitch_actual_log.max():.1f}]deg  "
-          f"out_of_range_samples={pitch_out_of_range}")
+    print(
+        f"yaw   range=[{env.yaw_min}, {env.yaw_max}]deg  "
+        f"actual_range=[{yaw_actual_log.min():.1f}, {yaw_actual_log.max():.1f}]deg  "
+        f"out_of_range_samples={yaw_out_of_range}"
+    )
+    print(
+        f"pitch range=[{env.pitch_min}, {env.pitch_max}]deg  "
+        f"actual_range=[{pitch_actual_log.min():.1f}, {pitch_actual_log.max():.1f}]deg  "
+        f"out_of_range_samples={pitch_out_of_range}"
+    )
 
     # ---- グラフ出力 ----
     fig, axes = plt.subplots(2, 1, figsize=(10, 8), sharex=True)

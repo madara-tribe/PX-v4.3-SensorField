@@ -29,7 +29,7 @@ ros2 launch px3_launch px3_system_launch.py \
   active_fps:=30.0 \
   lost_max_frames:=30 \
   conf_threshold:=0.25 \
-  max_step_deg:=3.0 \
+  max_step_deg:=3 \
   kp_yaw:=0.3 \
   kd_yaw:=0.2 \
   kp_pitch:=0.3 \

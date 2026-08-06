@@ -57,18 +57,19 @@ struct AxisPdController {
     prev_err_deg = 0.0;
   }
 
-  double updateFromErrorRad(double err_rad, double dt = 1.0) {
-    const double err_deg = err_rad * 180.0 / PX_PI;
+  // updateFromErrorRad()の「誤差計算(副作用なし)」と「状態コミット(副作用あり)」を分離
+  double errorDeg(double err_rad) const {
+    return err_rad * 180.0 / PX_PI;
+  }
 
-    // dt == 0.0 はDETECT遷移直後の初回フレームを示す。
-    // reset(0.0) で prev_err_deg=0 の状態でKdを適用すると
-    // 実態と乖離した微分スパイクが発生するため、初回はP項のみ使用する。
+  // dead zone外と判定した時だけ呼ぶ。pos_deg/prev_err_degを実際に進める。
+  double commit(double err_deg, double dt = 1.0) {
     const double d_term = (dt > 0.0) ? Kd * (err_deg - prev_err_deg) / dt : 0.0;
 
     double delta_deg = Kp * err_deg + d_term;
     delta_deg = std::clamp(delta_deg, -max_step_deg, max_step_deg);
 
-    pos_deg += delta_deg;
+    pos_deg += delta_deg; // ← dead zone内では呼ばれない = 実送信角度と一致し続ける
     prev_err_deg = err_deg;
     const double servo = center_deg + pos_deg;
     return std::clamp(servo, min_deg, max_deg);

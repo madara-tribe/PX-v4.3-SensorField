@@ -152,7 +152,6 @@ CONTROL_PARAM_MAPPING: list[tuple[str, str]] = [
 INFERENCE_H_MAPPING: list[tuple[str, str]] = [
     ("future_params.dead_zone_deg.yaw", "kYawDeadZoneDeg"),
     ("future_params.dead_zone_deg.pitch", "kPitchDeadZoneDeg"),
-    ("future_params.ack_timeout_ms", "kAckTimeoutMs"),
 ]
 
 TOLERANCE = 1e-6

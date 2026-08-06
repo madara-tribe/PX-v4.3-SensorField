@@ -19,7 +19,6 @@ Pythonに移植したもの。cv2.undistortPoints は cv::undistortPoints(C++)�
 """
 
 from dataclasses import dataclass
-from pathlib import Path
 
 import cv2
 import numpy as np
@@ -38,29 +37,34 @@ class CameraCalibration:
 
     @property
     def K(self) -> np.ndarray:
-        return np.array([
-            [self.fx, 0.0, self.cx],
-            [0.0, self.fy, self.cy],
-            [0.0, 0.0, 1.0],
-        ])
+        return np.array(
+            [
+                [self.fx, 0.0, self.cx],
+                [0.0, self.fy, self.cy],
+                [0.0, 0.0, 1.0],
+            ]
+        )
 
     @classmethod
     def from_yaml(cls, path: str) -> "CameraCalibration":
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             d = yaml.safe_load(f)
         cm = d["camera_matrix"]
         dc = d["dist_coeffs"]
         return cls(
-            fx=cm["fx"], fy=cm["fy"], cx=cm["cx"], cy=cm["cy"],
+            fx=cm["fx"],
+            fy=cm["fy"],
+            cx=cm["cx"],
+            cy=cm["cy"],
             dist_coeffs=np.array([dc["k1"], dc["k2"], dc["p1"], dc["p2"], dc["k3"]]),
-            image_width=d["image_width"], image_height=d["image_height"],
+            image_width=d["image_width"],
+            image_height=d["image_height"],
         )
 
 
-def pixel_error_to_angle_rad(calib: CameraCalibration,
-                              p_meas: tuple[float, float],
-                              p_tgt: tuple[float, float],
-                              axis: str) -> float:
+def pixel_error_to_angle_rad(
+    calib: CameraCalibration, p_meas: tuple[float, float], p_tgt: tuple[float, float], axis: str
+) -> float:
     """
     axis_pd_controller.hpp の yawErrFromPixels / pitchErrFromPixels の直訳。
 
@@ -83,8 +87,9 @@ def pixel_error_to_angle_rad(calib: CameraCalibration,
     return float(np.arctan2(d, 1.0))
 
 
-def angle_deg_offset_to_pixel_offset(calib: CameraCalibration,
-                                      angle_deg_offset: float, axis: str) -> float:
+def angle_deg_offset_to_pixel_offset(
+    calib: CameraCalibration, angle_deg_offset: float, axis: str
+) -> float:
     """
     角度誤差(度, center基準の相対値) -> pixel誤差 の近似逆変換。
 
@@ -103,10 +108,13 @@ def angle_deg_offset_to_pixel_offset(calib: CameraCalibration,
     return float(f * np.tan(angle_rad))
 
 
-def simulate_detection(calib: CameraCalibration,
-                        true_yaw_offset_deg: float, true_pitch_offset_deg: float,
-                        pixel_noise_sigma_px: float = 0.0,
-                        rng: np.random.Generator | None = None) -> tuple[float, float]:
+def simulate_detection(
+    calib: CameraCalibration,
+    true_yaw_offset_deg: float,
+    true_pitch_offset_deg: float,
+    pixel_noise_sigma_px: float = 0.0,
+    rng: np.random.Generator | None = None,
+) -> tuple[float, float]:
     """
     「真の角度オフセット(center基準)」から、実機のbbox検出〜光学変換
     パイプラインを模して「観測される角度オフセット」を求める往復変換。
