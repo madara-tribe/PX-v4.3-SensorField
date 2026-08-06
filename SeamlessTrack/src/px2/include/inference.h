@@ -114,8 +114,8 @@ private:
   static constexpr double kTargetYRatio = 0.5;
   // SERVO_ARRIVAL_WAIT_MS (30ms, px3_servo_node.h) + ROS通信マージン (20ms)
   static constexpr int kAckTimeoutMs = 50;
-  static constexpr double kYawDeadZoneDeg = 1.5;
-  static constexpr double kPitchDeadZoneDeg = 1.5;
+  static constexpr double kYawDeadZoneDeg = 2.0;   // 1.5 → 2.0
+  static constexpr double kPitchDeadZoneDeg = 2.0; // 1.5 → 2.0
 
   // ===== Main pipeline =====
   void callbackInference();

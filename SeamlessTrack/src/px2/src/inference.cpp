@@ -46,8 +46,9 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   y_center_deg_ = declare_parameter<double>("y_center_deg", 90.0);
 
   // PD controller gains and step limit — tunable via launch arguments
-  const double max_step_deg = declare_parameter<double>("max_step_deg", 3.0);
-  const double kp_yaw = declare_parameter<double>("kp_yaw", 0.3);
+  const double max_step_deg = declare_parameter<double>(
+      "max_step_deg", 1.2); // 3.0 → 1.2（dead zone未満に抑制）  const double kp_yaw =
+                            // declare_parameter<double>("kp_yaw", 0.3);
   const double kd_yaw = declare_parameter<double>("kd_yaw", 0.2);
   const double kp_pitch = declare_parameter<double>("kp_pitch", 0.3);
   const double kd_pitch = declare_parameter<double>("kd_pitch", 0.2);
@@ -73,7 +74,7 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
 
   // -------------------- publishers/subscribers --------------------
   {
-    rclcpp::QoS qos(10);
+    rclcpp::QoS qos(rclcpp::KeepLast(1));
     qos.reliable().durability_volatile();
     pub_abs_ = create_publisher<custom_msgs::msg::AbsResult>("inference", qos);
   }
@@ -98,11 +99,7 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
       [this](std_msgs::msg::Bool::ConstSharedPtr m) {
         if (!m->data)
           return;
-        {
-          std::lock_guard<std::mutex> lk(ack_mtx_);
-          ack_ready_ = true;
-        }
-        ack_cv_.notify_one();
+        last_ack_time_.store(std::chrono::steady_clock::now()); // ヘルスチェック用に記録のみ
       },
       opts);
 
@@ -199,19 +196,11 @@ double OnnxInferenceNode::computeAxisErrorDeg(Axis axis, const cv::Rect2d& box) 
 }
 
 void OnnxInferenceNode::publishState(float yaw_deg, float pitch_deg) {
-  {
-    std::lock_guard<std::mutex> lk(ack_mtx_);
-    ack_ready_ = false;
-  }
-
   custom_msgs::msg::AbsResult m;
   m.x_angle = yaw_deg;
   m.y_angle = pitch_deg;
   RCLCPP_INFO(get_logger(), "px2: publishState X=%.2f Y=%.2f", m.x_angle, m.y_angle);
   pub_abs_->publish(m);
-
-  if (!wait_for_ack_ms(kAckTimeoutMs))
-    RCLCPP_WARN(get_logger(), "px3 ACK timeout; continuing");
 }
 
 void OnnxInferenceNode::saveFrameIfNeeded(const cv::Mat& frame, const cv::Rect2d& roi_img,
