@@ -69,12 +69,11 @@ struct AxisPdController {
     double delta_deg = Kp * err_deg + d_term;
     delta_deg = std::clamp(delta_deg, -max_step_deg, max_step_deg);
 
-    pos_deg += delta_deg;      // ← dead zone内では呼ばれない = 実送信角度と一致し続ける
+    pos_deg += delta_deg; // ← dead zone内では呼ばれない = 実送信角度と一致し続ける
     prev_err_deg = err_deg;
     const double servo = center_deg + pos_deg;
     return std::clamp(servo, min_deg, max_deg);
   }
-
 };
 
 // ---------------------------------------------------------------------------

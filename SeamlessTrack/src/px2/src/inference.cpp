@@ -321,7 +321,7 @@ void OnnxInferenceNode::runPipelineLoop() {
       if (!yaw_in_dead || !pitch_in_dead) {
         publishState(static_cast<float>(servo_x_deg_), static_cast<float>(servo_y_deg_));
       }
-      
+
       // Detection log: bboxセンターと画像中央のズレを出力
       const cv::Point2f bbox_center = vision::bbox::bboxCenter(box);
       const cv::Point2f img_center(static_cast<float>(active_width_ / 2.0),
