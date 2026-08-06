@@ -59,12 +59,12 @@ test5-i: 「動いている状態から止まる→また動き出す」一連�
 """
 
 import sys
-from pathlib import Path
 from dataclasses import dataclass, field
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from px_env import PxPanTiltEnv
-from tracking_mode_fsm import TrackingModeFSM, Mode
+from tracking_mode_fsm import TrackingModeFSM
 
 ROOT = Path(__file__).parent.parent.parent  # px_sim_v4/scripts/v4/ から px_sim_v4/ へ
 MODEL_PATH = ROOT / "models" / "pattern_c_integrated.xml"
@@ -108,7 +108,9 @@ def test5a_fsm_standalone():
     if not fsm.first_detect_frame:
         failures.append("after enter_detect_track(), first_detect_frame should be True")
     if fsm.no_det_frames != 0:
-        failures.append(f"after enter_detect_track(), no_det_frames should be 0, got {fsm.no_det_frames}")
+        failures.append(
+            f"after enter_detect_track(), no_det_frames should be 0, got {fsm.no_det_frames}"
+        )
 
     # consume_first_detect_frame: 1回目True、2回目False (一回性)
     first_call = fsm.consume_first_detect_frame()
@@ -126,7 +128,9 @@ def test5a_fsm_standalone():
     if not fsm.is_watch():
         failures.append(f"after enter_watch(), mode should be WATCH, got {fsm.mode}")
     if fsm.no_det_frames != 0:
-        failures.append(f"after enter_watch(), no_det_frames should be reset to 0, got {fsm.no_det_frames}")
+        failures.append(
+            f"after enter_watch(), no_det_frames should be reset to 0, got {fsm.no_det_frames}"
+        )
 
     passed = len(failures) == 0
     return TestResult(
@@ -163,13 +167,19 @@ def test5b_env_reset_order(env: PxPanTiltEnv):
     env.enter_detect_track()
 
     if not env.fsm.is_detect():
-        failures.append(f"env.fsm should be DETECT_TRACK after enter_detect_track(), got {env.fsm.mode}")
+        failures.append(
+            f"env.fsm should be DETECT_TRACK after enter_detect_track(), got {env.fsm.mode}"
+        )
     if not env.fsm.first_detect_frame:
         failures.append("env.fsm.first_detect_frame should be True after enter_detect_track()")
     if env.yaw_pd.prev_err_deg != 0.0:
-        failures.append(f"yaw_pd.prev_err_deg should be reset to 0.0, got {env.yaw_pd.prev_err_deg}")
+        failures.append(
+            f"yaw_pd.prev_err_deg should be reset to 0.0, got {env.yaw_pd.prev_err_deg}"
+        )
     if env.pitch_pd.prev_err_deg != 0.0:
-        failures.append(f"pitch_pd.prev_err_deg should be reset to 0.0, got {env.pitch_pd.prev_err_deg}")
+        failures.append(
+            f"pitch_pd.prev_err_deg should be reset to 0.0, got {env.pitch_pd.prev_err_deg}"
+        )
     if env.yaw_pd.pos_deg != 0.0:
         failures.append(f"yaw_pd.pos_deg should be reset to 0.0, got {env.yaw_pd.pos_deg}")
     if env.pitch_pd.pos_deg != 0.0:
@@ -180,8 +190,7 @@ def test5b_env_reset_order(env: PxPanTiltEnv):
     # (このメソッド自身では消費しない。実際の消費テストはtest5dで行う)。
     if not env.fsm.first_detect_frame:
         failures.append(
-            "first_detect_frame should still be True here "
-            "(not yet consumed by track_target_deg())"
+            "first_detect_frame should still be True here (not yet consumed by track_target_deg())"
         )
 
     passed = len(failures) == 0
@@ -208,19 +217,25 @@ def test5d_track_target_deg_auto_dt_zero(env: PxPanTiltEnv):
     env.enter_detect_track()
 
     if not env.fsm.first_detect_frame:
-        failures.append("precondition failed: first_detect_frame should be True after enter_detect_track()")
+        failures.append(
+            "precondition failed: first_detect_frame should be True after enter_detect_track()"
+        )
 
     # 意図的に大きなdt!=0.0を渡す。もしdt上書きが効いていなければ、
     # d_term = Kd * (err_deg - 0) / dt が計算されてしまい、
     # 内部でdt=0.0に上書きされていれば d_term=0 のまま(P項のみ)になる。
     target_yaw_deg, target_pitch_deg = 20.0, 10.0
     yaw_cmd, pitch_cmd, _, _ = env.track_target_deg(
-        target_yaw_deg=target_yaw_deg, target_pitch_deg=target_pitch_deg, dt=0.5,
+        target_yaw_deg=target_yaw_deg,
+        target_pitch_deg=target_pitch_deg,
+        dt=0.5,
     )
 
     # フラグが消費されて False になっていること(一回性)
     if env.fsm.first_detect_frame:
-        failures.append("first_detect_frame should be consumed (False) after track_target_deg() call")
+        failures.append(
+            "first_detect_frame should be consumed (False) after track_target_deg() call"
+        )
 
     # P項のみでの期待値と比較する(d_term=0のはず)
     yaw_now, pitch_now = env.get_angles_deg()
@@ -257,7 +272,9 @@ def test5d_track_target_deg_auto_dt_zero(env: PxPanTiltEnv):
     err2_yaw_true = target_yaw_deg - yaw_now_2
 
     yaw_cmd_2, pitch_cmd_2, _, _ = env.track_target_deg(
-        target_yaw_deg=target_yaw_deg, target_pitch_deg=target_pitch_deg, dt=0.5,
+        target_yaw_deg=target_yaw_deg,
+        target_pitch_deg=target_pitch_deg,
+        dt=0.5,
     )
     d_term_2_yaw = env.kd_yaw * (err2_yaw_true - prev_err_before_call2_yaw) / 0.5
     if abs(d_term_2_yaw) < tol:
@@ -354,20 +371,32 @@ def test5e_lost_frames_auto_watch(env: PxPanTiltEnv):
             if transitioned:
                 failures.append(f"unexpected early transition at frame {i}/{lost_max}")
             if not env.fsm.is_detect():
-                failures.append(f"mode should still be DETECT_TRACK at frame {i}/{lost_max}, got {env.fsm.mode}")
+                failures.append(
+                    f"mode should still be DETECT_TRACK at frame {i}/{lost_max}, got {env.fsm.mode}"
+                )
             if env.fsm.no_det_frames != i:
-                failures.append(f"no_det_frames should be {i} at frame {i}, got {env.fsm.no_det_frames}")
+                failures.append(
+                    f"no_det_frames should be {i} at frame {i}, got {env.fsm.no_det_frames}"
+                )
         else:
             transitioned_at = i
             if not transitioned:
-                failures.append(f"expected transition to WATCH at frame {i}/{lost_max}, got no transition")
+                failures.append(
+                    f"expected transition to WATCH at frame {i}/{lost_max}, got no transition"
+                )
             if not env.fsm.is_watch():
-                failures.append(f"mode should be WATCH after {lost_max} consecutive lost frames, got {env.fsm.mode}")
+                failures.append(
+                    f"mode should be WATCH after {lost_max} consecutive lost frames, got {env.fsm.mode}"
+                )
             if env.fsm.no_det_frames != 0:
-                failures.append(f"no_det_frames should be reset to 0 after transition, got {env.fsm.no_det_frames}")
+                failures.append(
+                    f"no_det_frames should be reset to 0 after transition, got {env.fsm.no_det_frames}"
+                )
 
     if transitioned_at != lost_max:
-        failures.append(f"transition should occur exactly at frame {lost_max}, got {transitioned_at}")
+        failures.append(
+            f"transition should occur exactly at frame {lost_max}, got {transitioned_at}"
+        )
 
     passed = len(failures) == 0
     return TestResult(
@@ -402,7 +431,9 @@ def test5f_lost_frames_reset_on_detection(env: PxPanTiltEnv):
     if transitioned:
         failures.append("on_detection_result(detected=True) should never trigger a transition")
     if env.fsm.no_det_frames != 0:
-        failures.append(f"no_det_frames should be reset to 0 after a successful detection, got {env.fsm.no_det_frames}")
+        failures.append(
+            f"no_det_frames should be reset to 0 after a successful detection, got {env.fsm.no_det_frames}"
+        )
     if not env.fsm.is_detect():
         failures.append(f"mode should remain DETECT_TRACK, got {env.fsm.mode}")
 
@@ -412,7 +443,9 @@ def test5f_lost_frames_reset_on_detection(env: PxPanTiltEnv):
         if transitioned:
             failures.append(f"unexpected transition at post-reset frame {i}/{lost_max - 1}")
     if not env.fsm.is_detect():
-        failures.append(f"mode should still be DETECT_TRACK just before reaching lost_max_frames again, got {env.fsm.mode}")
+        failures.append(
+            f"mode should still be DETECT_TRACK just before reaching lost_max_frames again, got {env.fsm.mode}"
+        )
 
     passed = len(failures) == 0
     return TestResult(
@@ -435,20 +468,28 @@ def test5g_on_detection_result_noop_in_watch(env: PxPanTiltEnv):
     env.reset()  # reset()直後はWATCH状態のはず
 
     if not env.fsm.is_watch():
-        failures.append(f"precondition failed: env should start in WATCH after reset(), got {env.fsm.mode}")
+        failures.append(
+            f"precondition failed: env should start in WATCH after reset(), got {env.fsm.mode}"
+        )
 
     transitioned = env.on_detection_result(detected=False)
     if transitioned:
-        failures.append("on_detection_result() should never report a transition while already in WATCH")
+        failures.append(
+            "on_detection_result() should never report a transition while already in WATCH"
+        )
     if env.fsm.no_det_frames != 0:
-        failures.append(f"no_det_frames should remain 0 while in WATCH, got {env.fsm.no_det_frames}")
+        failures.append(
+            f"no_det_frames should remain 0 while in WATCH, got {env.fsm.no_det_frames}"
+        )
     if not env.fsm.is_watch():
         failures.append(f"mode should remain WATCH, got {env.fsm.mode}")
 
     # detectedがTrueの場合も同様に無害であること
     transitioned2 = env.on_detection_result(detected=True)
     if transitioned2:
-        failures.append("on_detection_result(detected=True) should never report a transition while in WATCH")
+        failures.append(
+            "on_detection_result(detected=True) should never report a transition while in WATCH"
+        )
 
     passed = len(failures) == 0
     return TestResult(
@@ -488,11 +529,15 @@ def test5h_watch_blocks_track_target_deg(env: PxPanTiltEnv):
     result = env.track_target_deg(target_yaw_deg=50.0, target_pitch_deg=-50.0, dt=1.0 / 30.0)
 
     if result != (None, None, False, False):
-        failures.append(f"track_target_deg() should return (None, None, False, False) in WATCH, got {result}")
+        failures.append(
+            f"track_target_deg() should return (None, None, False, False) in WATCH, got {result}"
+        )
 
     ctrl_after = tuple(env.data.ctrl.copy())
     if ctrl_before != ctrl_after:
-        failures.append(f"data.ctrl should not change while in WATCH (before={ctrl_before}, after={ctrl_after})")
+        failures.append(
+            f"data.ctrl should not change while in WATCH (before={ctrl_before}, after={ctrl_after})"
+        )
     if env.yaw_pd.pos_deg != yaw_pd_pos_before:
         failures.append("yaw_pd.pos_deg changed during WATCH (should be untouched)")
     if env.yaw_pd.prev_err_deg != yaw_pd_prev_err_before:
@@ -527,7 +572,9 @@ def test5i_move_stop_resume_pattern(env: PxPanTiltEnv):
     env.enter_detect_track()
     target_yaw, target_pitch = 25.0, -15.0
     for _ in range(20):
-        env.track_target_deg(target_yaw_deg=target_yaw, target_pitch_deg=target_pitch, dt=1.0 / 30.0)
+        env.track_target_deg(
+            target_yaw_deg=target_yaw, target_pitch_deg=target_pitch, dt=1.0 / 30.0
+        )
         env.step()
 
     yaw_moved, pitch_moved = env.get_angles_deg()
@@ -555,7 +602,10 @@ def test5i_move_stop_resume_pattern(env: PxPanTiltEnv):
         failures.append(f"phase2 failed: expected auto-transition to WATCH, mode={env.fsm.mode}")
 
     yaw_at_watch_entry, pitch_at_watch_entry = env.get_angles_deg()
-    if abs(yaw_at_watch_entry - yaw_settled) > 1e-3 or abs(pitch_at_watch_entry - pitch_settled) > 1e-3:
+    if (
+        abs(yaw_at_watch_entry - yaw_settled) > 1e-3
+        or abs(pitch_at_watch_entry - pitch_settled) > 1e-3
+    ):
         failures.append(
             "precondition failed: joint should already be settled at watch entry "
             f"(settled=({yaw_settled:.6f},{pitch_settled:.6f}), "
@@ -564,7 +614,9 @@ def test5i_move_stop_resume_pattern(env: PxPanTiltEnv):
 
     # --- フェーズ3: WATCH中、何度track_target_deg()+step()を呼んでも静止したままであること ---
     for _ in range(30):
-        env.track_target_deg(target_yaw_deg=target_yaw, target_pitch_deg=target_pitch, dt=1.0 / 30.0)
+        env.track_target_deg(
+            target_yaw_deg=target_yaw, target_pitch_deg=target_pitch, dt=1.0 / 30.0
+        )
         env.step()
 
     yaw_after_watch, pitch_after_watch = env.get_angles_deg()
@@ -573,8 +625,10 @@ def test5i_move_stop_resume_pattern(env: PxPanTiltEnv):
     # 「新規指令が送られた場合の移動量(度オーダー)」と明確に区別できる
     # 0.01度を閾値とする(観測された定常偏差は0.0001度オーダー)。
     stationary_tol_deg = 0.01
-    if abs(yaw_after_watch - yaw_at_watch_entry) > stationary_tol_deg or \
-       abs(pitch_after_watch - pitch_at_watch_entry) > stationary_tol_deg:
+    if (
+        abs(yaw_after_watch - yaw_at_watch_entry) > stationary_tol_deg
+        or abs(pitch_after_watch - pitch_at_watch_entry) > stationary_tol_deg
+    ):
         failures.append(
             f"phase3 failed: joint should remain stationary during WATCH (tol={stationary_tol_deg}deg) "
             f"(before=({yaw_at_watch_entry:.6f},{pitch_at_watch_entry:.6f}), "
@@ -585,7 +639,9 @@ def test5i_move_stop_resume_pattern(env: PxPanTiltEnv):
     env.enter_detect_track()
     new_target_yaw, new_target_pitch = -20.0, 20.0
     for _ in range(30):
-        env.track_target_deg(target_yaw_deg=new_target_yaw, target_pitch_deg=new_target_pitch, dt=1.0 / 30.0)
+        env.track_target_deg(
+            target_yaw_deg=new_target_yaw, target_pitch_deg=new_target_pitch, dt=1.0 / 30.0
+        )
         env.step()
 
     yaw_resumed, pitch_resumed = env.get_angles_deg()
@@ -642,7 +698,17 @@ def main():
     result_i = test5i_move_stop_resume_pattern(env)
     print("\n" + result_i.report())
 
-    all_results = [result_a, result_b, result_d, result_c, result_e, result_f, result_g, result_h, result_i]
+    all_results = [
+        result_a,
+        result_b,
+        result_d,
+        result_c,
+        result_e,
+        result_f,
+        result_g,
+        result_h,
+        result_i,
+    ]
     n_pass = sum(r.passed for r in all_results)
     print("\n" + "=" * 70)
     print(f"SUMMARY: {n_pass}/{len(all_results)} tests passed")

@@ -31,8 +31,8 @@ axes:
 
 future_params:
   dead_zone_deg:
-    yaw: 1.5      # kYawDeadZoneDeg (inference.h)
-    pitch: 1.5    # kPitchDeadZoneDeg (inference.h)
+    yaw: 2.0      # kYawDeadZoneDeg (inference.h)
+    pitch: 2.0    # kPitchDeadZoneDeg (inference.h)
   lost_max_frames: 30          # launch_px.sh実運用値
   conf_threshold: 0.25         # YOLO11 confidence閾値（launch_px.shで明示）
   ack_timeout_ms: 50           # kAckTimeoutMs (inference.h)

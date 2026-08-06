@@ -49,13 +49,26 @@ import numpy as np
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Checkerboard camera calibration -> calib_result.yaml")
-    p.add_argument("--images", required=True, help="directory containing checkerboard images (png/jpg)")
+    p.add_argument(
+        "--images", required=True, help="directory containing checkerboard images (png/jpg)"
+    )
     p.add_argument("--cols", type=int, required=True, help="inner corners per row")
     p.add_argument("--rows", type=int, required=True, help="inner corners per column")
-    p.add_argument("--square-size-mm", type=float, required=True, help="checkerboard square edge length in mm")
+    p.add_argument(
+        "--square-size-mm", type=float, required=True, help="checkerboard square edge length in mm"
+    )
     p.add_argument("--out", default="calib_result.yaml", help="output YAML path")
-    p.add_argument("--glob", default="*.png", help="glob pattern for image files within --images (comma-separated for multiple, e.g. '*.png,*.jpg')")
-    p.add_argument("--max-rms", type=float, default=1.0, help="warn if final RMS reprojection error (px) exceeds this")
+    p.add_argument(
+        "--glob",
+        default="*.png",
+        help="glob pattern for image files within --images (comma-separated for multiple, e.g. '*.png,*.jpg')",
+    )
+    p.add_argument(
+        "--max-rms",
+        type=float,
+        default=1.0,
+        help="warn if final RMS reprojection error (px) exceeds this",
+    )
     return p.parse_args()
 
 
@@ -89,15 +102,12 @@ def main() -> None:
     # 3D object points for one checkerboard view, in the board's own coordinate
     # frame (Z=0 plane), scaled by the real square size.
     objp = np.zeros((pattern_size[0] * pattern_size[1], 3), np.float32)
-    objp[:, :2] = np.mgrid[0:pattern_size[0], 0:pattern_size[1]].T.reshape(-1, 2)
+    objp[:, :2] = np.mgrid[0 : pattern_size[0], 0 : pattern_size[1]].T.reshape(-1, 2)
     objp *= square_size
 
     criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 100, 1e-4)
 
-    flags = (
-        cv2.CALIB_CB_ADAPTIVE_THRESH
-        | cv2.CALIB_CB_NORMALIZE_IMAGE
-    )
+    flags = cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE
 
     objpoints: list[np.ndarray] = []
     imgpoints: list[np.ndarray] = []
@@ -132,15 +142,15 @@ def main() -> None:
 
     n_used = len(objpoints)
     if n_used < 5:
-        sys.exit(f"ERROR: only {n_used} usable image(s) with detected checkerboard "
-                  f"(need at least ~10-15 for a reliable calibration). Capture more images.")
+        sys.exit(
+            f"ERROR: only {n_used} usable image(s) with detected checkerboard "
+            f"(need at least ~10-15 for a reliable calibration). Capture more images."
+        )
 
     assert image_size is not None
     print(f"\nRunning cv2.calibrateCamera() with {n_used} image(s), image_size={image_size} ...")
 
-    rms, K, D, rvecs, tvecs = cv2.calibrateCamera(
-        objpoints, imgpoints, image_size, None, None
-    )
+    rms, K, D, rvecs, tvecs = cv2.calibrateCamera(objpoints, imgpoints, image_size, None, None)
 
     # per-view reprojection error (matches the "per_view_errors" field convention
     # used in the existing day-camera calib_result.yaml)
@@ -153,9 +163,11 @@ def main() -> None:
 
     print(f"\nRMS reprojection error: {rms:.4f} px")
     if rms > args.max_rms:
-        print(f"WARNING: RMS error exceeds --max-rms={args.max_rms}px. "
-              f"Consider recapturing with more varied angles/coverage of the frame, "
-              f"and make sure the board was flat and well lit.")
+        print(
+            f"WARNING: RMS error exceeds --max-rms={args.max_rms}px. "
+            f"Consider recapturing with more varied angles/coverage of the frame, "
+            f"and make sure the board was flat and well lit."
+        )
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -175,8 +187,10 @@ def main() -> None:
     fs.release()
 
     print(f"\nWrote {out_path}")
-    print(f"  camera_matrix (fx,fy,cx,cy) = "
-          f"{K[0,0]:.4f}, {K[1,1]:.4f}, {K[0,2]:.4f}, {K[1,2]:.4f}")
+    print(
+        f"  camera_matrix (fx,fy,cx,cy) = "
+        f"{K[0, 0]:.4f}, {K[1, 1]:.4f}, {K[0, 2]:.4f}, {K[1, 2]:.4f}"
+    )
     print(f"  dist_coeffs (k1,k2,p1,p2,k3) = {', '.join(f'{v:.6f}' for v in D.ravel())}")
     print(f"  image_size = {image_size[0]} x {image_size[1]}")
     print(f"  images used = {n_used} / {len(image_files)}")

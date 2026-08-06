@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -55,10 +56,14 @@ def main():
     pitch_final_error = abs(pitch_log[-1] - env.pitch_center)
 
     print("=== Level 1: Servo Static Hold ===")
-    print(f"yaw   target={env.yaw_center:.2f}deg  final={yaw_log[-1]:.3f}deg  "
-          f"error={yaw_final_error:.4f}deg")
-    print(f"pitch target={env.pitch_center:.2f}deg  final={pitch_log[-1]:.3f}deg  "
-          f"error={pitch_final_error:.4f}deg")
+    print(
+        f"yaw   target={env.yaw_center:.2f}deg  final={yaw_log[-1]:.3f}deg  "
+        f"error={yaw_final_error:.4f}deg"
+    )
+    print(
+        f"pitch target={env.pitch_center:.2f}deg  final={pitch_log[-1]:.3f}deg  "
+        f"error={pitch_final_error:.4f}deg"
+    )
 
     # ---- グラフ出力 ----
     fig, axes = plt.subplots(2, 1, figsize=(9, 7), sharex=True)

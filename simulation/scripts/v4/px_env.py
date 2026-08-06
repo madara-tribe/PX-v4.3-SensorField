@@ -59,7 +59,6 @@ from pathlib import Path
 import mujoco
 import numpy as np
 import yaml
-
 from optics import CameraCalibration, simulate_detection
 from tracking_mode_fsm import TrackingModeFSM
 
@@ -70,8 +69,15 @@ class AxisPdController:
     実機同様、積分項(I)は意図的に持たない。
     """
 
-    def __init__(self, kp: float, kd: float, max_step_deg: float,
-                 center_deg: float, min_deg: float, max_deg: float):
+    def __init__(
+        self,
+        kp: float,
+        kd: float,
+        max_step_deg: float,
+        center_deg: float,
+        min_deg: float,
+        max_deg: float,
+    ):
         self.Kp = kp
         self.Kd = kd
         self.max_step_deg = max_step_deg
@@ -79,7 +85,7 @@ class AxisPdController:
         self.min_deg = min_deg
         self.max_deg = max_deg
 
-        self.pos_deg = 0.0        # center_degからの相対位置
+        self.pos_deg = 0.0  # center_degからの相対位置
         self.prev_err_deg = 0.0
 
     def reset(self, pos_deg: float = 0.0):
@@ -113,7 +119,7 @@ class PxPanTiltEnv:
         self.model = mujoco.MjModel.from_xml_path(str(xml_path))
         self.data = mujoco.MjData(self.model)
 
-        with open(params_path, "r", encoding="utf-8") as f:
+        with open(params_path, encoding="utf-8") as f:
             self.params = yaml.safe_load(f)
 
         # --- 光学変換用のカメラ校正(v3で追加)。指定がなければデフォルトパスを試す ---
@@ -144,16 +150,21 @@ class PxPanTiltEnv:
         # joint / actuator index をキャッシュ
         self._yaw_qpos_adr = self.model.joint("yaw").qposadr[0]
         self._pitch_qpos_adr = self.model.joint("pitch").qposadr[0]
-        self._yaw_ctrl_idx = 0   # actuator順: servo_x=0, servo_y=1 (XML定義順)
+        self._yaw_ctrl_idx = 0  # actuator順: servo_x=0, servo_y=1 (XML定義順)
         self._pitch_ctrl_idx = 1
 
         # --- PD制御器(1軸ずつ独立。inference.cppの軸独立設計と同一) ---
         self.yaw_pd = AxisPdController(
-            self.kp_yaw, self.kd_yaw, self.max_step_deg,
-            self.yaw_center, self.yaw_min, self.yaw_max)
+            self.kp_yaw, self.kd_yaw, self.max_step_deg, self.yaw_center, self.yaw_min, self.yaw_max
+        )
         self.pitch_pd = AxisPdController(
-            self.kp_pitch, self.kd_pitch, self.max_step_deg,
-            self.pitch_center, self.pitch_min, self.pitch_max)
+            self.kp_pitch,
+            self.kd_pitch,
+            self.max_step_deg,
+            self.pitch_center,
+            self.pitch_min,
+            self.pitch_max,
+        )
 
         # --- mode状態(v4: TrackingModeFSMに置き換え。挙動11+8) ---
         self.fsm = TrackingModeFSM(lost_max_frames=self.lost_max_frames)
@@ -245,10 +256,16 @@ class PxPanTiltEnv:
         """
         return self.fsm.on_detection_result(detected)
 
-    def track_target_deg(self, target_yaw_deg: float, target_pitch_deg: float,
-                          dt: float, apply_dead_zone: bool = False,
-                          use_optics: bool = False, pixel_noise_sigma_px: float = 0.0,
-                          rng: np.random.Generator | None = None):
+    def track_target_deg(
+        self,
+        target_yaw_deg: float,
+        target_pitch_deg: float,
+        dt: float,
+        apply_dead_zone: bool = False,
+        use_optics: bool = False,
+        pixel_noise_sigma_px: float = 0.0,
+        rng: np.random.Generator | None = None,
+    ):
         """
         PD制御でtargetを追従する。axis_pd_controller.hppのロジックを直接使用。
         サーボ遅延バッファが設定されている場合は、計算した指令をNステップ遅延させてから
@@ -314,8 +331,12 @@ class PxPanTiltEnv:
         if use_optics:
             # 真の誤差(center基準の相対オフセットとして) -> pixel -> [ノイズ] -> 角度(観測誤差)
             yaw_err, pitch_err = simulate_detection(
-                self.calib, true_yaw_err, true_pitch_err,
-                pixel_noise_sigma_px=pixel_noise_sigma_px, rng=rng)
+                self.calib,
+                true_yaw_err,
+                true_pitch_err,
+                pixel_noise_sigma_px=pixel_noise_sigma_px,
+                rng=rng,
+            )
         else:
             yaw_err, pitch_err = true_yaw_err, true_pitch_err
 
@@ -380,4 +401,3 @@ def apply_detection_dropout(rng: np.random.Generator, dropout_prob: float) -> bo
     Trueならこのフレームは検出なし(=前回targetを保持する側で処理する)。
     これは光学変換とは無関係(bbox自体が存在しない事象)のため、v3でも変更なし。"""
     return rng.random() < dropout_prob
-

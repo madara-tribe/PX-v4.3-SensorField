@@ -25,16 +25,17 @@ test4: targetが可動範囲(min/max)ギリギリで動く(クランプ限界)
 """
 
 import sys
-from pathlib import Path
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from px_env import PxPanTiltEnv, apply_detection_noise, apply_detection_dropout
+from px_env import PxPanTiltEnv, apply_detection_dropout
 
 ROOT = Path(__file__).parent.parent.parent  # px_sim_v4/scripts/v3/ から px_sim_v4/ へ
 MODEL_PATH = ROOT / "models" / "pattern_c_integrated.xml"
@@ -60,7 +61,9 @@ class TestResult:
         if not self.passed:
             lines.append(f"  -> {len(self.failure_details)} violation(s) detected. First 5 shown:")
             for t, axis, actual, threshold in self.failure_details[:5]:
-                lines.append(f"     t={t:6.3f}s  axis={axis:5s}  value={actual:8.3f}  threshold={threshold:8.3f}")
+                lines.append(
+                    f"     t={t:6.3f}s  axis={axis:5s}  value={actual:8.3f}  threshold={threshold:8.3f}"
+                )
         return "\n".join(lines)
 
 
@@ -91,8 +94,8 @@ class Test1ConstantVelocitySweep:
 
     SPEEDS_DEG_S = [10, 30, 60, 100, 150, 200]
     DURATION_SEC = 2.0
-    DETECTION_FPS = 30.0           # run.sh active_fps 準拠。PD制御はこの周期でのみ更新
-    SANITY_MAX_ERROR_DEG = 60.0    # これを超えたら「発散」とみなす(合否判定ではなく健全性チェック)
+    DETECTION_FPS = 30.0  # run.sh active_fps 準拠。PD制御はこの周期でのみ更新
+    SANITY_MAX_ERROR_DEG = 60.0  # これを超えたら「発散」とみなす(合否判定ではなく健全性チェック)
 
     def run(self, env: PxPanTiltEnv) -> tuple[TestResult, dict]:
         dt = env.model.opt.timestep
@@ -111,33 +114,42 @@ class Test1ConstantVelocitySweep:
                 t = i * dt
                 target_yaw = float(np.clip(env.yaw_center + speed * t, env.yaw_min, env.yaw_max))
                 if i % detection_period_steps == 0:
-                    env.track_target_deg(target_yaw, env.pitch_center,
-                                         dt * detection_period_steps, use_optics=True)
+                    env.track_target_deg(
+                        target_yaw, env.pitch_center, dt * detection_period_steps, use_optics=True
+                    )
                 env.step()
                 yaw, _ = env.get_angles_deg()
                 errors[i] = abs(yaw - target_yaw)
                 t_log[i] = t
 
-            latter_half_mean = errors[len(errors) // 2:].mean()
+            latter_half_mean = errors[len(errors) // 2 :].mean()
             results_by_speed[speed] = {
-                "t": t_log, "error": errors,
-                "max_error": errors.max(), "latter_half_mean": latter_half_mean,
+                "t": t_log,
+                "error": errors,
+                "max_error": errors.max(),
+                "latter_half_mean": latter_half_mean,
             }
 
             # 健全性チェックのみ: NaN、または非現実的な発散が起きていないか
             if not np.isfinite(errors).all():
                 failure_details.append((self.DURATION_SEC, f"yaw@{speed}dps", float("nan"), 0.0))
             elif errors.max() > self.SANITY_MAX_ERROR_DEG:
-                failure_details.append((self.DURATION_SEC, f"yaw@{speed}dps",
-                                         errors.max(), self.SANITY_MAX_ERROR_DEG))
+                failure_details.append(
+                    (self.DURATION_SEC, f"yaw@{speed}dps", errors.max(), self.SANITY_MAX_ERROR_DEG)
+                )
 
         passed = len(failure_details) == 0
         speed_summary = ", ".join(
-            f"{s}dps->{results_by_speed[s]['latter_half_mean']:.1f}deg" for s in self.SPEEDS_DEG_S)
-        summary = (f"baseline characterization (not threshold-graded). "
-                   f"detection_fps={self.DETECTION_FPS}. latter_half_mean by speed: {speed_summary}. "
-                   f"sanity_limit={self.SANITY_MAX_ERROR_DEG}deg")
-        return TestResult("test1_constant_velocity_sweep", passed, summary, failure_details), results_by_speed
+            f"{s}dps->{results_by_speed[s]['latter_half_mean']:.1f}deg" for s in self.SPEEDS_DEG_S
+        )
+        summary = (
+            f"baseline characterization (not threshold-graded). "
+            f"detection_fps={self.DETECTION_FPS}. latter_half_mean by speed: {speed_summary}. "
+            f"sanity_limit={self.SANITY_MAX_ERROR_DEG}deg"
+        )
+        return TestResult(
+            "test1_constant_velocity_sweep", passed, summary, failure_details
+        ), results_by_speed
 
 
 # ============================================================
@@ -163,12 +175,12 @@ class Test2NoisyDropoutTracking:
               (絶対値ではなく、ノイズ・ドロップアウト固有の悪化のみを検出する)。
     """
 
-    TRACK_SPEED_DEG_S = 30.0   # test1のSPEEDS_DEG_Sに含まれる値を使用
-    PIXEL_NOISE_SIGMA_PX = 3.0   # bbox検出のpixelばらつき(実機のYOLO推論ノイズ相当)
+    TRACK_SPEED_DEG_S = 30.0  # test1のSPEEDS_DEG_Sに含まれる値を使用
+    PIXEL_NOISE_SIGMA_PX = 3.0  # bbox検出のpixelばらつき(実機のYOLO推論ノイズ相当)
     DROPOUT_PROB = 0.15
     DURATION_SEC = 2.0
     DETECTION_FPS = 30.0
-    DEGRADATION_FACTOR_LIMIT = 2.0   # baseline比でこの倍率を超えたらFAIL
+    DEGRADATION_FACTOR_LIMIT = 2.0  # baseline比でこの倍率を超えたらFAIL
 
     def run(self, env: PxPanTiltEnv, baseline_latter_half_mean: float) -> tuple[TestResult, dict]:
         dt = env.model.opt.timestep
@@ -192,23 +204,35 @@ class Test2NoisyDropoutTracking:
 
         for i in range(n_steps):
             t = i * dt
-            true_target_yaw = float(np.clip(
-                env.yaw_center + self.TRACK_SPEED_DEG_S * t, env.yaw_min, env.yaw_max))
+            true_target_yaw = float(
+                np.clip(env.yaw_center + self.TRACK_SPEED_DEG_S * t, env.yaw_min, env.yaw_max)
+            )
 
             if i % detection_period_steps == 0:
                 current_dropout = apply_detection_dropout(rng, self.DROPOUT_PROB)
                 if current_dropout:
                     # ドロップアウト中は前回の観測値をそのまま使う(ノイズ・光学変換なし)
                     current_observed_yaw = last_observed_yaw
-                    env.track_target_deg(current_observed_yaw, env.pitch_center,
-                                         dt * detection_period_steps, use_optics=False)
+                    env.track_target_deg(
+                        current_observed_yaw,
+                        env.pitch_center,
+                        dt * detection_period_steps,
+                        use_optics=False,
+                    )
                 else:
                     # 光学変換(pixel空間ノイズ込み)経由で観測誤差を求める。
                     # track_target_deg内部でtrue_err->pixel->noise->angleの変換が行われる。
                     env.track_target_deg(
-                        true_target_yaw, env.pitch_center, dt * detection_period_steps,
-                        use_optics=True, pixel_noise_sigma_px=self.PIXEL_NOISE_SIGMA_PX, rng=rng)
-                    current_observed_yaw = true_target_yaw  # ログ表示用(真値。実際のノイズは内部で注入済み)
+                        true_target_yaw,
+                        env.pitch_center,
+                        dt * detection_period_steps,
+                        use_optics=True,
+                        pixel_noise_sigma_px=self.PIXEL_NOISE_SIGMA_PX,
+                        rng=rng,
+                    )
+                    current_observed_yaw = (
+                        true_target_yaw  # ログ表示用(真値。実際のノイズは内部で注入済み)
+                    )
                     last_observed_yaw = current_observed_yaw
 
             env.step()
@@ -222,21 +246,30 @@ class Test2NoisyDropoutTracking:
             t_log[i] = t
             dropout_flags[i] = current_dropout
 
-        latter_half_mean = error_vs_true[len(error_vs_true) // 2:].mean()
+        latter_half_mean = error_vs_true[len(error_vs_true) // 2 :].mean()
         failure_details = []
         if latter_half_mean > threshold_deg:
-            failure_details.append((self.DURATION_SEC, "yaw_latter_half_mean",
-                                     latter_half_mean, threshold_deg))
+            failure_details.append(
+                (self.DURATION_SEC, "yaw_latter_half_mean", latter_half_mean, threshold_deg)
+            )
 
         passed = len(failure_details) == 0
-        summary = (f"pixel_noise_sigma={self.PIXEL_NOISE_SIGMA_PX}px (via optics), "
-                   f"dropout_prob={self.DROPOUT_PROB}, "
-                   f"detection_fps={self.DETECTION_FPS}, baseline={baseline_latter_half_mean:.2f}deg, "
-                   f"actual={latter_half_mean:.2f}deg, threshold={threshold_deg:.2f}deg "
-                   f"(baseline x{self.DEGRADATION_FACTOR_LIMIT}), "
-                   f"dropout_frames={dropout_flags.sum()}/{n_steps}")
-        data = {"t": t_log, "true_target": true_target_log, "observed_target": observed_target_log,
-                "actual": actual_log, "error_vs_true": error_vs_true, "dropout": dropout_flags}
+        summary = (
+            f"pixel_noise_sigma={self.PIXEL_NOISE_SIGMA_PX}px (via optics), "
+            f"dropout_prob={self.DROPOUT_PROB}, "
+            f"detection_fps={self.DETECTION_FPS}, baseline={baseline_latter_half_mean:.2f}deg, "
+            f"actual={latter_half_mean:.2f}deg, threshold={threshold_deg:.2f}deg "
+            f"(baseline x{self.DEGRADATION_FACTOR_LIMIT}), "
+            f"dropout_frames={dropout_flags.sum()}/{n_steps}"
+        )
+        data = {
+            "t": t_log,
+            "true_target": true_target_log,
+            "observed_target": observed_target_log,
+            "actual": actual_log,
+            "error_vs_true": error_vs_true,
+            "dropout": dropout_flags,
+        }
         return TestResult("test2_noisy_dropout_tracking", passed, summary, failure_details), data
 
 
@@ -276,11 +309,13 @@ class Test3ServoDelayTracking:
 
         for i in range(n_steps):
             t = i * dt
-            target_yaw = float(np.clip(
-                env.yaw_center + self.TRACK_SPEED_DEG_S * t, env.yaw_min, env.yaw_max))
+            target_yaw = float(
+                np.clip(env.yaw_center + self.TRACK_SPEED_DEG_S * t, env.yaw_min, env.yaw_max)
+            )
             if i % detection_period_steps == 0:
-                env.track_target_deg(target_yaw, env.pitch_center,
-                                     dt * detection_period_steps, use_optics=True)
+                env.track_target_deg(
+                    target_yaw, env.pitch_center, dt * detection_period_steps, use_optics=True
+                )
             env.step()
             yaw, _ = env.get_angles_deg()
 
@@ -291,20 +326,23 @@ class Test3ServoDelayTracking:
 
         env.configure_servo_delay(0)  # 後続テストに影響しないようリセット
 
-        latter_half_abs_mean = np.abs(error_log[len(error_log) // 2:]).mean()
-        latter_half = error_log[len(error_log) // 2:]
+        latter_half_abs_mean = np.abs(error_log[len(error_log) // 2 :]).mean()
+        latter_half = error_log[len(error_log) // 2 :]
         sign_changes = int(np.sum(np.diff(np.sign(latter_half)) != 0))
 
         failure_details = []
         if latter_half_abs_mean > threshold_deg:
-            failure_details.append((self.DURATION_SEC, "yaw_latter_half_mean",
-                                     latter_half_abs_mean, threshold_deg))
+            failure_details.append(
+                (self.DURATION_SEC, "yaw_latter_half_mean", latter_half_abs_mean, threshold_deg)
+            )
 
         passed = len(failure_details) == 0
-        summary = (f"delay={self.DELAY_MS}ms ({delay_steps} steps), "
-                   f"baseline={baseline_latter_half_mean:.2f}deg, actual={latter_half_abs_mean:.2f}deg, "
-                   f"threshold={threshold_deg:.2f}deg (baseline x{self.DEGRADATION_FACTOR_LIMIT}), "
-                   f"sign_changes(latter half, diagnostic only)={sign_changes}")
+        summary = (
+            f"delay={self.DELAY_MS}ms ({delay_steps} steps), "
+            f"baseline={baseline_latter_half_mean:.2f}deg, actual={latter_half_abs_mean:.2f}deg, "
+            f"threshold={threshold_deg:.2f}deg (baseline x{self.DEGRADATION_FACTOR_LIMIT}), "
+            f"sign_changes(latter half, diagnostic only)={sign_changes}"
+        )
         data = {"t": t_log, "target": target_log, "actual": actual_log, "error": error_log}
         return TestResult("test3_servo_delay_tracking", passed, summary, failure_details), data
 
@@ -330,8 +368,8 @@ class Test4ClampBoundaryTracking:
     """
 
     DURATION_SEC = 2.0
-    OSCILLATION_AMPLITUDE_DEG = 55.0   # centerからの振幅。max=150に対しcenter+55=145で余裕僅か
-    OSCILLATION_PERIOD_SEC = 0.5       # 高速振動でクランプ境界を頻繁に叩かせる
+    OSCILLATION_AMPLITUDE_DEG = 55.0  # centerからの振幅。max=150に対しcenter+55=145で余裕僅か
+    OSCILLATION_PERIOD_SEC = 0.5  # 高速振動でクランプ境界を頻繁に叩かせる
     DETECTION_FPS = 30.0
 
     def run(self, env: PxPanTiltEnv) -> tuple[TestResult, dict]:
@@ -356,15 +394,19 @@ class Test4ClampBoundaryTracking:
         for i in range(n_steps):
             t = i * dt
             target_yaw = env.yaw_center + self.OSCILLATION_AMPLITUDE_DEG * np.sin(
-                2 * np.pi * t / self.OSCILLATION_PERIOD_SEC)
+                2 * np.pi * t / self.OSCILLATION_PERIOD_SEC
+            )
             target_yaw_clamped = float(np.clip(target_yaw, env.yaw_min, env.yaw_max))
             clamp_hit_log[i] = abs(target_yaw_clamped - target_yaw) > 1e-6
 
             if i % detection_period_steps == 0:
                 current_target_clamped = target_yaw_clamped
                 yaw_cmd, _, _, _ = env.track_target_deg(
-                    current_target_clamped, env.pitch_center, dt * detection_period_steps,
-                    use_optics=True)
+                    current_target_clamped,
+                    env.pitch_center,
+                    dt * detection_period_steps,
+                    use_optics=True,
+                )
                 cmd_step_delta_log[i] = abs(yaw_cmd - prev_cmd)
                 prev_cmd = yaw_cmd
             else:
@@ -379,16 +421,24 @@ class Test4ClampBoundaryTracking:
 
         failure_details = [
             (t_log[i], "yaw_pd_cmd_step_delta", cmd_step_delta_log[i], step_limit)
-            for i in range(n_steps) if cmd_step_delta_log[i] > step_limit
+            for i in range(n_steps)
+            if cmd_step_delta_log[i] > step_limit
         ]
 
         passed = len(failure_details) == 0
-        summary = (f"amplitude={self.OSCILLATION_AMPLITUDE_DEG}deg, "
-                   f"period={self.OSCILLATION_PERIOD_SEC}s, "
-                   f"clamp_hit_frames={clamp_hit_log.sum()}/{n_steps}, "
-                   f"pd_cmd_step_delta_limit={step_limit:.2f}deg/frame (from control_params.yaml)")
-        data = {"t": t_log, "target": target_log, "actual": actual_log,
-                "step_delta": cmd_step_delta_log, "clamp_hit": clamp_hit_log}
+        summary = (
+            f"amplitude={self.OSCILLATION_AMPLITUDE_DEG}deg, "
+            f"period={self.OSCILLATION_PERIOD_SEC}s, "
+            f"clamp_hit_frames={clamp_hit_log.sum()}/{n_steps}, "
+            f"pd_cmd_step_delta_limit={step_limit:.2f}deg/frame (from control_params.yaml)"
+        )
+        data = {
+            "t": t_log,
+            "target": target_log,
+            "actual": actual_log,
+            "step_delta": cmd_step_delta_log,
+            "clamp_hit": clamp_hit_log,
+        }
         return TestResult("test4_clamp_boundary_tracking", passed, summary, failure_details), data
 
 
@@ -403,40 +453,78 @@ def plot_results(test1_data, test2_data, test3_data, test4_data):
     for speed, d in test1_data.items():
         ax.plot(d["t"], d["error"], label=f"{speed}deg/s", lw=1.2)
     ax.set_title("Test1: Constant Velocity Sweep - tracking error vs speed")
-    ax.set_xlabel("time [s]"); ax.set_ylabel("|error| [deg]")
-    ax.legend(fontsize=7, ncol=3); ax.grid(alpha=0.3)
+    ax.set_xlabel("time [s]")
+    ax.set_ylabel("|error| [deg]")
+    ax.legend(fontsize=7, ncol=3)
+    ax.grid(alpha=0.3)
 
     # test2
     ax = axes[1]
-    ax.plot(test2_data["t"], test2_data["true_target"], color="gray", ls="--", lw=1, label="true target")
-    ax.plot(test2_data["t"], test2_data["observed_target"], color="orange", lw=0.6, alpha=0.5, label="observed (noisy)")
+    ax.plot(
+        test2_data["t"], test2_data["true_target"], color="gray", ls="--", lw=1, label="true target"
+    )
+    ax.plot(
+        test2_data["t"],
+        test2_data["observed_target"],
+        color="orange",
+        lw=0.6,
+        alpha=0.5,
+        label="observed (noisy)",
+    )
     ax.plot(test2_data["t"], test2_data["actual"], color="tab:blue", lw=1.4, label="actual")
     dropout_t = test2_data["t"][test2_data["dropout"]]
     if len(dropout_t) > 0:
-        ax.scatter(dropout_t, np.full_like(dropout_t, ax.get_ylim()[0]),
-                   marker="|", color="red", s=20, label="dropout")
+        ax.scatter(
+            dropout_t,
+            np.full_like(dropout_t, ax.get_ylim()[0]),
+            marker="|",
+            color="red",
+            s=20,
+            label="dropout",
+        )
     ax.set_title("Test2: Noisy + Dropout Tracking")
-    ax.set_xlabel("time [s]"); ax.set_ylabel("yaw [deg]")
-    ax.legend(fontsize=7); ax.grid(alpha=0.3)
+    ax.set_xlabel("time [s]")
+    ax.set_ylabel("yaw [deg]")
+    ax.legend(fontsize=7)
+    ax.grid(alpha=0.3)
 
     # test3
     ax = axes[2]
     ax.plot(test3_data["t"], test3_data["target"], color="gray", ls="--", lw=1, label="target")
-    ax.plot(test3_data["t"], test3_data["actual"], color="tab:green", lw=1.4, label="actual (30ms delay)")
+    ax.plot(
+        test3_data["t"],
+        test3_data["actual"],
+        color="tab:green",
+        lw=1.4,
+        label="actual (30ms delay)",
+    )
     ax.set_title("Test3: Servo Delay (30ms) Tracking")
-    ax.set_xlabel("time [s]"); ax.set_ylabel("yaw [deg]")
-    ax.legend(fontsize=7); ax.grid(alpha=0.3)
+    ax.set_xlabel("time [s]")
+    ax.set_ylabel("yaw [deg]")
+    ax.legend(fontsize=7)
+    ax.grid(alpha=0.3)
 
     # test4
     ax = axes[3]
     ax2 = ax.twinx()
-    ax.plot(test4_data["t"], test4_data["target"], color="gray", ls="--", lw=1, label="target (clamped)")
+    ax.plot(
+        test4_data["t"], test4_data["target"], color="gray", ls="--", lw=1, label="target (clamped)"
+    )
     ax.plot(test4_data["t"], test4_data["actual"], color="tab:purple", lw=1.4, label="actual")
-    ax2.plot(test4_data["t"], test4_data["step_delta"], color="red", lw=0.8, alpha=0.6, label="step delta")
+    ax2.plot(
+        test4_data["t"],
+        test4_data["step_delta"],
+        color="red",
+        lw=0.8,
+        alpha=0.6,
+        label="step delta",
+    )
     ax.set_title("Test4: Clamp Boundary Tracking")
-    ax.set_xlabel("time [s]"); ax.set_ylabel("yaw [deg]")
+    ax.set_xlabel("time [s]")
+    ax.set_ylabel("yaw [deg]")
     ax2.set_ylabel("step delta [deg/step]", color="red")
-    ax.legend(fontsize=7, loc="upper left"); ax.grid(alpha=0.3)
+    ax.legend(fontsize=7, loc="upper left")
+    ax.grid(alpha=0.3)
 
     plt.tight_layout()
     out_path = OUTPUT_DIR / "level3_tracking_tests.png"
