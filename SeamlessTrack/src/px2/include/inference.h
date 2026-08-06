@@ -10,10 +10,8 @@
 
 // --- Standard library ---
 #include <atomic>
-#include <condition_variable>
 #include <filesystem>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -61,12 +59,6 @@ private:
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr wakeup_sub_;
   std::atomic<bool> wakeup_requested_{false};
 
-  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr px3_ack_sub_;
-  rclcpp::CallbackGroup::SharedPtr ack_group_;
-  std::mutex ack_mtx_;
-  std::condition_variable ack_cv_;
-  bool ack_ready_ = false;
-
   // ===== Config / resources =====
   std::string pkg_path = kPkgPath;
   std::string device_path;
@@ -111,10 +103,8 @@ private:
   bool first_detect_frame_{true}; // DETECT遷移直後の初回フレームフラグ
   static constexpr double kMinBoxArea = 1.0;
   static constexpr double kTargetYRatio = 0.5;
-  // SERVO_ARRIVAL_WAIT_MS (30ms, px3_servo_node.h) + ROS通信マージン (20ms)
-  static constexpr int kAckTimeoutMs = 50;
-  static constexpr double kYawDeadZoneDeg = 1.5;
-  static constexpr double kPitchDeadZoneDeg = 1.5;
+  static constexpr double kYawDeadZoneDeg = 2.0;   // 1.5 → 2.0
+  static constexpr double kPitchDeadZoneDeg = 2.0; // 1.5 → 2.0
 
   // ===== Main pipeline =====
   void callbackInference();
@@ -124,9 +114,8 @@ private:
   void enterWatchMode();
   void enterDetectTrackMode();
   void publishWakeup(bool on);
-  bool wait_for_ack_ms(int timeout_ms);
   // 軸指定でPD制御を計算（yaw/pitch共通処理）
-  void computeAxisDeg(Axis axis, const cv::Rect2d& box, double dt);
+  double computeAxisErrorDeg(Axis axis, const cv::Rect2d& box); // 戻り値: err_deg（副作用なし）
   void publishState(float yaw_deg, float pitch_deg);
   void saveFrameIfNeeded(const cv::Mat& frame, const cv::Rect2d& roi_img, int frame_id,
                          const std::string& name_prefix);

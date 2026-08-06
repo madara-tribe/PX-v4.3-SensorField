@@ -45,7 +45,10 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   y_center_deg_ = declare_parameter<double>("y_center_deg", 90.0);
 
   // PD controller gains and step limit — tunable via launch arguments
-  const double max_step_deg = declare_parameter<double>("max_step_deg", 3.0);
+  const double max_step_deg = declare_parameter<double>(
+      "max_step_deg", 1.2); // 3.0 → 1.2（dead zone未満に抑制。実効値はpx3_system_launch.py側の
+                            // デフォルト(3.0)がrun.shで上書きされず優先されるため、この変更単体では
+                            // 実運用速度は変わらない。詳細はpx_pattern_b_point1_fixes_before_after.md参照）
   const double kp_yaw = declare_parameter<double>("kp_yaw", 0.3);
   const double kd_yaw = declare_parameter<double>("kd_yaw", 0.2);
   const double kp_pitch = declare_parameter<double>("kp_pitch", 0.3);
@@ -72,7 +75,7 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
 
   // -------------------- publishers/subscribers --------------------
   {
-    rclcpp::QoS qos(10);
+    rclcpp::QoS qos(rclcpp::KeepLast(1));
     qos.reliable().durability_volatile();
     pub_abs_ = create_publisher<custom_msgs::msg::AbsResult>("inference", qos);
   }
@@ -88,22 +91,6 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
         });
     publishWakeup(false);
   }
-
-  ack_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
-  rclcpp::SubscriptionOptions opts;
-  opts.callback_group = ack_group_;
-  px3_ack_sub_ = create_subscription<std_msgs::msg::Bool>(
-      "px3_ack", rclcpp::QoS(10),
-      [this](std_msgs::msg::Bool::ConstSharedPtr m) {
-        if (!m->data)
-          return;
-        {
-          std::lock_guard<std::mutex> lk(ack_mtx_);
-          ack_ready_ = true;
-        }
-        ack_cv_.notify_one();
-      },
-      opts);
 
   {
     auto ready_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
@@ -171,46 +158,31 @@ void OnnxInferenceNode::enterDetectTrackMode() {
   RCLCPP_INFO(get_logger(), "px2: enter DETECT+TRACK mode");
 }
 
-bool OnnxInferenceNode::wait_for_ack_ms(int timeout_ms) {
-  std::unique_lock<std::mutex> lk(ack_mtx_);
-  return ack_cv_.wait_for(lk, std::chrono::milliseconds(timeout_ms), [this] { return ack_ready_; });
-}
-
 // 軸指定でPD制御を計算する。YAW/PITCHで対象軸・誤差関数・サーボ変数を切り替える。
-void OnnxInferenceNode::computeAxisDeg(Axis axis, const cv::Rect2d& box, double dt) {
+double OnnxInferenceNode::computeAxisErrorDeg(Axis axis, const cv::Rect2d& box) {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
 
   if (axis == Axis::YAW) {
-    // 目標は画像中央X、Yは現在位置を維持（横方向のみ補正）
     const cv::Point2f p_tgt(static_cast<float>(active_width_ / 2.0), p_meas.y);
     const double yaw_rad = control::yawErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
-    servo_x_deg_ = yaw_axis_.updateFromErrorRad(yaw_rad, dt);
-    RCLCPP_INFO(get_logger(), "yaw_rad=%.3f | err_deg=%.2f | servo_x_deg_=%.2f", yaw_rad,
-                yaw_axis_.prev_err_deg, servo_x_deg_);
+    const double err_deg = yaw_axis_.errorDeg(yaw_rad);
+    RCLCPP_INFO(get_logger(), "yaw_rad=%.3f | err_deg=%.2f", yaw_rad, err_deg);
+    return err_deg;
   } else {
-    // 目標は画像高さ*kTargetYRatio、Xは現在位置を維持（縦方向のみ補正）
     const cv::Point2f p_tgt(p_meas.x, static_cast<float>(active_height_ * kTargetYRatio));
     const double pitch_rad = control::pitchErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
-    servo_y_deg_ = pitch_axis_.updateFromErrorRad(pitch_rad, dt);
-    RCLCPP_INFO(get_logger(), "pitch_rad=%.3f | err_deg=%.2f | servo_y_deg_=%.2f", pitch_rad,
-                pitch_axis_.prev_err_deg, servo_y_deg_);
+    const double err_deg = pitch_axis_.errorDeg(pitch_rad);
+    RCLCPP_INFO(get_logger(), "pitch_rad=%.3f | err_deg=%.2f", pitch_rad, err_deg);
+    return err_deg;
   }
 }
 
 void OnnxInferenceNode::publishState(float yaw_deg, float pitch_deg) {
-  {
-    std::lock_guard<std::mutex> lk(ack_mtx_);
-    ack_ready_ = false;
-  }
-
   custom_msgs::msg::AbsResult m;
   m.x_angle = yaw_deg;
   m.y_angle = pitch_deg;
   RCLCPP_INFO(get_logger(), "px2: publishState X=%.2f Y=%.2f", m.x_angle, m.y_angle);
   pub_abs_->publish(m);
-
-  if (!wait_for_ack_ms(kAckTimeoutMs))
-    RCLCPP_WARN(get_logger(), "px3 ACK timeout; continuing");
 }
 
 void OnnxInferenceNode::saveFrameIfNeeded(const cv::Mat& frame, const cv::Rect2d& roi_img,
@@ -299,11 +271,17 @@ void OnnxInferenceNode::runPipelineLoop() {
       const double effective_dt = first_detect_frame_ ? 0.0 : dt;
       first_detect_frame_ = false;
 
-      computeAxisDeg(Axis::YAW, box, effective_dt);
-      computeAxisDeg(Axis::PITCH, box, effective_dt);
-      // 両軸ともdead zone内ならサーボコマンドを発行しない
-      const bool yaw_in_dead = std::abs(yaw_axis_.prev_err_deg) < kYawDeadZoneDeg;
-      const bool pitch_in_dead = std::abs(pitch_axis_.prev_err_deg) < kPitchDeadZoneDeg;
+      const double yaw_err_deg = computeAxisErrorDeg(Axis::YAW, box);
+      const double pitch_err_deg = computeAxisErrorDeg(Axis::PITCH, box);
+      const bool yaw_in_dead = std::abs(yaw_err_deg) < kYawDeadZoneDeg;
+      const bool pitch_in_dead = std::abs(pitch_err_deg) < kPitchDeadZoneDeg;
+
+      if (!yaw_in_dead) {
+        servo_x_deg_ = yaw_axis_.commit(yaw_err_deg, effective_dt);
+      }
+      if (!pitch_in_dead) {
+        servo_y_deg_ = pitch_axis_.commit(pitch_err_deg, effective_dt);
+      }
       if (!yaw_in_dead || !pitch_in_dead) {
         publishState(static_cast<float>(servo_x_deg_), static_cast<float>(servo_y_deg_));
       }
