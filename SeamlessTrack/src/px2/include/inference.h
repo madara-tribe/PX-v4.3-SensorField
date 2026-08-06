@@ -10,6 +10,7 @@
 
 // --- Standard library ---
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <filesystem>
 #include <memory>
@@ -17,7 +18,6 @@
 #include <string>
 #include <thread>
 #include <vector>
-#include <chrono>
 // --- OpenCV ---
 #include <opencv2/core.hpp>
 #include <opencv2/imgcodecs.hpp>
