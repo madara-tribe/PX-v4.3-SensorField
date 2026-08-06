@@ -46,9 +46,10 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
 
   // PD controller gains and step limit — tunable via launch arguments
   const double max_step_deg = declare_parameter<double>(
-      "max_step_deg", 1.2); // 3.0 → 1.2（dead zone未満に抑制。実効値はpx3_system_launch.py側の
-                            // デフォルト(3.0)がrun.shで上書きされず優先されるため、この変更単体では
-                            // 実運用速度は変わらない。詳細はpx_pattern_b_point1_fixes_before_after.md参照）
+      "max_step_deg",
+      1.2); // 3.0 → 1.2（dead zone未満に抑制。実効値はpx3_system_launch.py側の
+            // デフォルト(3.0)がrun.shで上書きされず優先されるため、この変更単体では
+            // 実運用速度は変わらない。詳細はpx_pattern_b_point1_fixes_before_after.md参照）
   const double kp_yaw = declare_parameter<double>("kp_yaw", 0.3);
   const double kd_yaw = declare_parameter<double>("kd_yaw", 0.2);
   const double kp_pitch = declare_parameter<double>("kp_pitch", 0.3);
