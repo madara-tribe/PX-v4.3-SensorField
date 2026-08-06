@@ -127,7 +127,7 @@ private:
   void publishWakeup(bool on);
   bool wait_for_ack_ms(int timeout_ms);
   // 軸指定でPD制御を計算（yaw/pitch共通処理）
-  void computeAxisDeg(Axis axis, const cv::Rect2d& box, double dt);
+  double computeAxisErrorDeg(Axis axis, const cv::Rect2d& box); // 戻り値: err_deg（副作用なし）
   void publishState(float yaw_deg, float pitch_deg);
   void saveFrameIfNeeded(const cv::Mat& frame, const cv::Rect2d& roi_img, int frame_id,
                          const std::string& name_prefix);

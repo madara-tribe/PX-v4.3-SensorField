@@ -180,23 +180,21 @@ bool OnnxInferenceNode::wait_for_ack_ms(int timeout_ms) {
 }
 
 // 軸指定でPD制御を計算する。YAW/PITCHで対象軸・誤差関数・サーボ変数を切り替える。
-void OnnxInferenceNode::computeAxisDeg(Axis axis, const cv::Rect2d& box, double dt) {
+double OnnxInferenceNode::computeAxisErrorDeg(Axis axis, const cv::Rect2d& box) {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
 
   if (axis == Axis::YAW) {
-    // 目標は画像中央X、Yは現在位置を維持（横方向のみ補正）
     const cv::Point2f p_tgt(static_cast<float>(active_width_ / 2.0), p_meas.y);
     const double yaw_rad = control::yawErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
-    servo_x_deg_ = yaw_axis_.updateFromErrorRad(yaw_rad, dt);
-    RCLCPP_INFO(get_logger(), "yaw_rad=%.3f | err_deg=%.2f | servo_x_deg_=%.2f", yaw_rad,
-                yaw_axis_.prev_err_deg, servo_x_deg_);
+    const double err_deg = yaw_axis_.errorDeg(yaw_rad);
+    RCLCPP_INFO(get_logger(), "yaw_rad=%.3f | err_deg=%.2f", yaw_rad, err_deg);
+    return err_deg;
   } else {
-    // 目標は画像高さ*kTargetYRatio、Xは現在位置を維持（縦方向のみ補正）
     const cv::Point2f p_tgt(p_meas.x, static_cast<float>(active_height_ * kTargetYRatio));
     const double pitch_rad = control::pitchErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
-    servo_y_deg_ = pitch_axis_.updateFromErrorRad(pitch_rad, dt);
-    RCLCPP_INFO(get_logger(), "pitch_rad=%.3f | err_deg=%.2f | servo_y_deg_=%.2f", pitch_rad,
-                pitch_axis_.prev_err_deg, servo_y_deg_);
+    const double err_deg = pitch_axis_.errorDeg(pitch_rad);
+    RCLCPP_INFO(get_logger(), "pitch_rad=%.3f | err_deg=%.2f", pitch_rad, err_deg);
+    return err_deg;
   }
 }
 
@@ -309,14 +307,21 @@ void OnnxInferenceNode::runPipelineLoop() {
       const double effective_dt = first_detect_frame_ ? 0.0 : dt;
       first_detect_frame_ = false;
 
-      computeAxisDeg(Axis::YAW, box, effective_dt);
-      computeAxisDeg(Axis::PITCH, box, effective_dt);
-      // 両軸ともdead zone内ならサーボコマンドを発行しない
-      const bool yaw_in_dead = std::abs(yaw_axis_.prev_err_deg) < kYawDeadZoneDeg;
-      const bool pitch_in_dead = std::abs(pitch_axis_.prev_err_deg) < kPitchDeadZoneDeg;
+      const double yaw_err_deg = computeAxisErrorDeg(Axis::YAW, box);
+      const double pitch_err_deg = computeAxisErrorDeg(Axis::PITCH, box);
+      const bool yaw_in_dead = std::abs(yaw_err_deg) < kYawDeadZoneDeg;
+      const bool pitch_in_dead = std::abs(pitch_err_deg) < kPitchDeadZoneDeg;
+
+      if (!yaw_in_dead) {
+        servo_x_deg_ = yaw_axis_.commit(yaw_err_deg, effective_dt);
+      }
+      if (!pitch_in_dead) {
+        servo_y_deg_ = pitch_axis_.commit(pitch_err_deg, effective_dt);
+      }
       if (!yaw_in_dead || !pitch_in_dead) {
         publishState(static_cast<float>(servo_x_deg_), static_cast<float>(servo_y_deg_));
       }
+      
       // Detection log: bboxセンターと画像中央のズレを出力
       const cv::Point2f bbox_center = vision::bbox::bboxCenter(box);
       const cv::Point2f img_center(static_cast<float>(active_width_ / 2.0),
