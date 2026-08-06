@@ -364,7 +364,8 @@ class Test4ClampBoundaryTracking:
     PDコマンド出力(yaw_cmd)の連続差分を直接監視する。
 
     合否基準: PDコマンド出力の連続差分が、実機仕様のmax_step_deg
-              (control_params.yaml参照、既定3.0deg)を超えないこと。
+              (control_params.yaml参照。値は下記step_limitとして実行時に動的取得、
+              ここでは固定値を記述しない — yaml側の値変更に追従させるため)を超えないこと。
     """
 
     DURATION_SEC = 2.0

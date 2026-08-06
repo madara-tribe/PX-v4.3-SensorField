@@ -91,18 +91,6 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
     publishWakeup(false);
   }
 
-  ack_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
-  rclcpp::SubscriptionOptions opts;
-  opts.callback_group = ack_group_;
-  px3_ack_sub_ = create_subscription<std_msgs::msg::Bool>(
-      "px3_ack", rclcpp::QoS(10),
-      [this](std_msgs::msg::Bool::ConstSharedPtr m) {
-        if (!m->data)
-          return;
-        last_ack_time_.store(std::chrono::steady_clock::now()); // ヘルスチェック用に記録のみ
-      },
-      opts);
-
   {
     auto ready_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
     px3_ready_sub_ = create_subscription<std_msgs::msg::Bool>(
@@ -169,11 +157,6 @@ void OnnxInferenceNode::enterDetectTrackMode() {
 
   publishWakeup(true); // watch_node へ検知中を通知（wakeup_sent_ リセット防止）
   RCLCPP_INFO(get_logger(), "px2: enter DETECT+TRACK mode");
-}
-
-bool OnnxInferenceNode::wait_for_ack_ms(int timeout_ms) {
-  std::unique_lock<std::mutex> lk(ack_mtx_);
-  return ack_cv_.wait_for(lk, std::chrono::milliseconds(timeout_ms), [this] { return ack_ready_; });
 }
 
 // 軸指定でPD制御を計算する。YAW/PITCHで対象軸・誤差関数・サーボ変数を切り替える。

@@ -35,7 +35,6 @@ future_params:
     pitch: 2.0    # kPitchDeadZoneDeg (inference.h)
   lost_max_frames: 30          # launch_px.sh実運用値
   conf_threshold: 0.25         # YOLO11 confidence閾値（launch_px.shで明示）
-  ack_timeout_ms: 50           # kAckTimeoutMs (inference.h)
   watch_fps: 2.0               # launch_px.sh実運用値
   active_fps: 30.0
   max_step_deg: 3.0            # レート制限（launch_px.shで明示）
