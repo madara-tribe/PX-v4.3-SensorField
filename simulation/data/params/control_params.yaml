@@ -30,14 +30,13 @@ axes:
 # fixed_report/ 内の各修正レポートに準拠する想定。
 future_params:
   dead_zone_deg:
-    yaw: 1.5      # kYawDeadZoneDeg
-    pitch: 1.5    # kPitchDeadZoneDeg
+    yaw: 2.0      # kYawDeadZoneDeg
+    pitch: 2.0    # kPitchDeadZoneDeg
   lost_max_frames: 30          # run.sh実運用値 (inference.hデフォルトは15)
   conf_threshold: 0.25         # YOLO confidence閾値
-  ack_timeout_ms: 50           # kAckTimeoutMs
   watch_fps: 2.0               # run.sh実運用値
   active_fps: 30.0
-  max_step_deg: 3.0            # レート制限、ペンデュラム抑制の実体
+  max_step_deg: 3.0            # レート制限、ペンデュラム抑制の実体（実効値。据え置き）
   pd_gains:
     kp_yaw: 0.3
     kd_yaw: 0.2
