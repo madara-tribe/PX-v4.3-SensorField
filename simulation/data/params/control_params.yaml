@@ -1,5 +1,5 @@
 # Pattern-B 制御パラメータ
-# 出典: SensorFireld-PX4.3-day-pattern-B/SeamlessTrack/run.sh (実運用値)
+# 出典: PX-v4.3-SensorField (day/pattern-B) SeamlessTrack/run.sh (実運用値)
 #
 # 実機コードの対応:
 #   control::AxisPdController (axis_pd_controller.hpp)
@@ -27,7 +27,7 @@ axes:
 
 # Level1/2 では未使用。将来の挙動追加(Q4リスト)で使用するパラメータを
 # ここに集約していく。値は px2/inference.h のデフォルト、または
-# fixed_report/ 内の各修正レポートに準拠する想定。
+# Values follow the fix reports in docs/dev-log/.
 future_params:
   dead_zone_deg:
     yaw: 2.0      # kYawDeadZoneDeg
