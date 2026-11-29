@@ -24,7 +24,7 @@ permissions:
 
 env:
   WORKSPACE_DIR: "SeamlessTrack"
-  ONNXRUNTIME_VERSION: "1.14.0"  # v1.14.1 has no prebuilt linux-x64 package
+  ONNXRUNTIME_VERSION: "1.16.3"  # prebuilt linux-x64 SDK (v1.14.x assets return 404). px2 uses only stable C++ APIs
 
 jobs:
   colcon-build:
@@ -53,6 +53,8 @@ jobs:
 
       - name: Install ONNX Runtime C++ SDK
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -60,9 +62,16 @@ jobs:
           sdk_dir="/tmp/onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}"
           url="https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/${archive}"
 
-          curl -L --fail --retry 3 --retry-delay 5 \
-            -o "/tmp/${archive}" \
-            "${url}"
+          if ! curl -L --fail --retry 3 --retry-delay 5 \
+               -o "/tmp/${archive}" \
+               "${url}"; then
+            echo "::error::Download failed: ${url}"
+            echo "Linux x64 assets available for v${ONNXRUNTIME_VERSION}:"
+            curl -s -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              "https://api.github.com/repos/microsoft/onnxruntime/releases/tags/v${ONNXRUNTIME_VERSION}" \
+              | grep -o '"name": *"onnxruntime-linux-x64[^"]*"' || echo "  (none found)"
+            exit 1
+          fi
 
           tar -xzf "/tmp/${archive}" -C /tmp
 
