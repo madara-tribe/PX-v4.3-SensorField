@@ -1,3 +1,9 @@
+#!/bin/bash
+# Local CI checks. Run from anywhere: ./ci_checks/run_local.sh
+# Note: the "auto-correct" step rewrites files with clang-format -i and ruff --fix.
+set -e
+cd "$(dirname "$0")/.."
+
 ## c++ format check
 clang-format --dry-run --Werror \
   $(git ls-files SeamlessTrack/src | grep -E '\.(c|cc|cpp|cxx|h|hh|hpp|hxx)$')
