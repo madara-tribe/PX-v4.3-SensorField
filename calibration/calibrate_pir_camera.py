@@ -41,7 +41,7 @@ SQUARE_SIZE_MM = 25.0  # 1 マスの実寸 [mm]（物理的に測って入れる
 
 MIN_SHOTS = 15  # キャリブレーションに必要な最小サンプル数（多いほど安定）
 
-OUT_DIR = "/home/hagi/Downloads/place/here"
+OUT_DIR = "./calib_captures"
 OUT_YAML = os.path.join(OUT_DIR, "calib_result.yaml")
 SAVE_SHOTS = True  # 採用フレームを png 保存するか（再現・検証用）
 SHOT_DIR = os.path.join(OUT_DIR, "calib_shots")
