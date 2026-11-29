@@ -24,7 +24,7 @@ permissions:
 
 env:
   WORKSPACE_DIR: "SeamlessTrack"
-  ONNXRUNTIME_VERSION: "1.14.1"
+  ONNXRUNTIME_VERSION: "1.14.0"  # v1.14.1 has no prebuilt linux-x64 package
 
 jobs:
   colcon-build:
