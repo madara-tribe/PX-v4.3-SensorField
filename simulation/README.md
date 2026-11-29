@@ -1,57 +1,47 @@
-# simulation/ — Pattern-B MuJoCo Simulation (CI integration)
+# simulation/ — MuJoCo simulation for CI (Pattern-B)
 
-このディレクトリは `px-mujoco-main` リポジトリの資産を移植したものです。
-Pattern-B の制御ロジック（PD制御・状態遷移）を実機を使わずに検証するための
-MuJoCoシミュレーションを、`sim-hil.yaml` CIワークフローから呼び出せる形に
-配置しています。
+A MuJoCo model of the PX pan-tilt head, used to test the control logic (PD control and the
+WATCH / DETECT_TRACK state machine) without hardware. The `sim-hil.yaml` workflow runs it on every
+push. The assets were moved here from a separate repository (`px-mujoco-main`).
 
-## 元リポジトリからの変更点
+## Tests
 
-`scripts/v3/run_level3_tracking_tests.py` と `scripts/v4/run_level4_fsm_tests.py`
-の `__main__` ブロックに、テスト失敗時の exit code 制御を追加しました。
+| Level | Script | In CI | What it checks |
+|---|---|---|---|
+| 1 | `scripts/v3/run_level1_static.py` | No | The actuators and joints are physically valid (static check) |
+| 2 | `scripts/v3/run_level2_sweep.py` | No | Joint sweep over the servo range |
+| 3 | `scripts/v3/run_level3_tracking_tests.py` | **Yes** | PD tracking. test1: constant-speed target at several speeds (baseline). test2: detection noise and dropouts. test3: servo write delay (`SERVO_ARRIVAL_WAIT_MS`, 30 ms). test4: target moving at the servo limits (clamping) |
+| 4 | `scripts/v4/run_level4_fsm_tests.py` | **Yes** | State machine. test5a–5i: reset order, `dt = 0`, WATCH transition consistency, auto-return to WATCH after lost frames, lost-frame counter reset on detection, no tracking in WATCH, move / stop / resume |
 
-```python
-if __name__ == "__main__":
-    import sys
+Each test has a pass / fail criterion. On failure it logs the time step, the axis and how far the
+threshold was exceeded.
 
-    _results = main()
-    _failed = [r for r in _results if not r.passed]
-    if _failed:
-        print(f"\n{len(_failed)}/{len(_results)} test(s) FAILED -> exit 1", file=sys.stderr)
-        sys.exit(1)
-    sys.exit(0)
-```
+**Change from the original repository.** The Level 3 and 4 scripts only printed PASS / FAIL and
+always exited with code 0, so CI could not fail. Their `__main__` blocks now exit with code 1 when
+any test fails.
 
-元のスクリプトは PASS/FAIL を `print` するのみで、プロセスの終了コードは
-常に `0` でした。これでは CI 上でテストが落ちてもジョブが失敗と判定されず、
-自動チェックとして機能しないため、この2ファイルのみ修正しています。
-
-`scripts/v3/run_level1_static.py` と `run_level2_sweep.py` は
-CIパイプラインには含めていません。これらはtest1〜5（Level3/4の各テスト）の
-前提となる「actuator/jointがそもそも物理的に成立するか」を確認するための
-スクリプトであり、コミットの度に自動チェックする対象ではないためです。
-必要に応じて `simulation/scripts/v3/` 配下から手動で実行してください。
-
-## ローカルでの実行方法
+## Run locally
 
 ```bash
 cd simulation
 pip install -r requirements.txt
 
-# CIのゲート対象（CIと同じ判定基準）
+# The same checks as CI
 python scripts/v3/run_level3_tracking_tests.py
 python scripts/v4/run_level4_fsm_tests.py
 
-# 前提確認用（CI対象外、必要に応じて手動実行）
+# Physical sanity checks (not in CI, run when needed)
 python scripts/v3/run_level1_static.py
 python scripts/v3/run_level2_sweep.py
 ```
 
-## 検証区分・既知の制約について
+With uv, from the repository root: `uv sync --group simulation`.
 
-`reports/01_behavior_source_reference.md` に、実機23挙動のうち
-どれをMuJoCoで検証しどれを実機で検証するかの区分（🔵/🟠）がまとめられて
-います。`reports/04_future_problem_prediction.md` には、単位不一致・
-量子化丸め方向・定常偏差など、実装時に踏んだ／踏みうる落とし穴が
-記録されています。シミュレーションの拡張やCI閾値の見直しを行う際は
-まずこの2本を参照してください。
+## Background documents
+
+Two working documents (Japanese) are in [../docs/dev-log/simulation/](../docs/dev-log/simulation/):
+
+- `01_behavior_source_reference.md` — the 23 behaviors seen on the real hardware, and which of them are tested in MuJoCo and which only on hardware.
+- `04_future_problem_prediction.md` — pitfalls found or expected while building the simulation: unit mismatches, rounding direction of the integer servo command, steady-state offset, and others.
+
+Read them before extending the simulation or changing CI thresholds.
