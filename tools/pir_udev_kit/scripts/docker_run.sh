@@ -38,5 +38,5 @@ docker run -it --rm \
   --volume="/tmp/.X11-unix:/tmp/.X11-unix:rw" \
   --device="${PIR_DEV}:/dev/video/pir_camera" \
   --group-add video \
-  -v /home/hagi/Downloads/place/pC_place/:/ros2_ws \
+  -v "${PX_WORKSPACE:?Set PX_WORKSPACE to your ROS 2 workspace path}":/ros2_ws \
   test:latest

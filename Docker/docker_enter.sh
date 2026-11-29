@@ -74,5 +74,5 @@ docker run -it --rm \
   --device="${ARDUINO_DEV}:${ARDUINO_DEV}" \
   --group-add="${VIDEO_GID}" \
   --group-add="${TTY_GID}" \
-  -v /home/hagi/Downloads/place/pC_place/:/ros2_ws \
+  -v "${PX_WORKSPACE:?Set PX_WORKSPACE to your ROS 2 workspace path}":/ros2_ws \
   test:latest
