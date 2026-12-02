@@ -24,7 +24,7 @@ permissions:
 
 env:
   WORKSPACE_DIR: "SeamlessTrack"
-  ONNXRUNTIME_VERSION: "1.16.3"  # prebuilt linux-x64 SDK (v1.14.x assets return 404). px2 uses only stable C++ APIs
+  ONNXRUNTIME_VERSION: "1.16.3"  # NuGet package Microsoft.ML.OnnxRuntime (px2 uses only stable C++ APIs)
 
 jobs:
   colcon-build:
@@ -46,6 +46,8 @@ jobs:
             ca-certificates \
             curl \
             gzip \
+            binutils \
+            unzip \
             libopencv-dev \
             tar \
             python3-colcon-common-extensions \
@@ -53,47 +55,39 @@ jobs:
 
       - name: Install ONNX Runtime C++ SDK
         shell: bash
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+        # github.com/microsoft/onnxruntime (including every release asset) has returned 404
+        # since 2026-11-17, so the SDK is taken from Microsoft's official NuGet package.
+        # The .nupkg is a zip: headers in build/native/include, the Linux x64 library in
+        # runtimes/linux-x64/native.
         run: |
           set -euo pipefail
 
-          archive="onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}.tgz"
-          sdk_dir="/tmp/onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}"
-          url="https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/${archive}"
+          pkg="/tmp/onnxruntime-${ONNXRUNTIME_VERSION}.nupkg"
+          url="https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime/${ONNXRUNTIME_VERSION}"
+          sdk_dir="/tmp/onnxruntime-${ONNXRUNTIME_VERSION}"
 
-          if ! curl -L --fail --retry 3 --retry-delay 5 \
-               -o "/tmp/${archive}" \
-               "${url}"; then
-            echo "::error::Download failed: ${url}"
-            echo "Linux x64 assets available for v${ONNXRUNTIME_VERSION}:"
-            curl -s -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-              "https://api.github.com/repos/microsoft/onnxruntime/releases/tags/v${ONNXRUNTIME_VERSION}" \
-              | grep -o '"name": *"onnxruntime-linux-x64[^"]*"' || echo "  (none found)"
-            exit 1
+          curl -L --fail --retry 3 --retry-delay 5 -o "${pkg}" "${url}"
+          mkdir -p "${sdk_dir}"
+          unzip -q "${pkg}" -d "${sdk_dir}"
+
+          inc="${sdk_dir}/build/native/include"
+          lib_dir="${sdk_dir}/runtimes/linux-x64/native"
+          test -f "${inc}/onnxruntime_cxx_api.h"
+          test -f "${lib_dir}/libonnxruntime.so"
+
+          # Library, plus a symlink named after its SONAME so the loader also finds it.
+          cp "${lib_dir}/libonnxruntime.so" /usr/local/lib/
+          soname=$(objdump -p /usr/local/lib/libonnxruntime.so | awk '/SONAME/{print $2}')
+          if [ -n "${soname}" ] && [ "${soname}" != "libonnxruntime.so" ]; then
+            ln -sf libonnxruntime.so "/usr/local/lib/${soname}"
           fi
 
-          tar -xzf "/tmp/${archive}" -C /tmp
-
-          # Install ONNX Runtime libraries.
-          cp -r "${sdk_dir}/lib/"* /usr/local/lib/
-
-          # Install headers in both common layouts:
+          # Headers in both layouts that px2's CMakeLists.txt may look for:
           #   1) /usr/local/include/onnxruntime_cxx_api.h
           #   2) /usr/local/include/onnxruntime/core/session/onnxruntime_cxx_api.h
-          mkdir -p /usr/local/include
-          cp -r "${sdk_dir}/include/"* /usr/local/include/
-
+          cp "${inc}/"*.h /usr/local/include/
           mkdir -p /usr/local/include/onnxruntime/core/session
-          if [ -f "${sdk_dir}/include/onnxruntime_cxx_api.h" ]; then
-            cp "${sdk_dir}/include/"*.h /usr/local/include/onnxruntime/core/session/
-          elif [ -f "${sdk_dir}/include/onnxruntime/core/session/onnxruntime_cxx_api.h" ]; then
-            cp -r "${sdk_dir}/include/onnxruntime" /usr/local/include/
-          else
-            echo "ONNX Runtime C++ header was not found in downloaded SDK."
-            find "${sdk_dir}/include" -maxdepth 5 -type f | sort
-            exit 1
-          fi
+          cp "${inc}/"*.h /usr/local/include/onnxruntime/core/session/
 
           ldconfig
 
